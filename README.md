@@ -4,7 +4,7 @@
 
 # Quail
 
-**Best Poster, US-RSE ’26:** [Introducing Quail: An Environment for Agentic Qualitative Analysis](https://doi.org/10.5281/zenodo.23465689).
+## **Best Poster, US-RSE ’26:** [Introducing Quail: An Environment for Agentic Qualitative Analysis](https://doi.org/10.5281/zenodo.23465689).
 
 Quail is an environment for agentic qualitative analysis. An agent works in 
 a Python kernel to study a corpus of text.
