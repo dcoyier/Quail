@@ -8,3 +8,15 @@ authors:
     affiliation: Carleton College
 license: Apache-2.0
 repository-code: https://github.com/dcoyier/Quail
+doi: 10.5281/zenodo.25578556
+references:
+  - type: generic
+    medium: "Conference poster"
+    title: "Introducing Quail: An Environment for Agentic Qualitative Analysis"
+    authors:
+      - family-names: Coyier
+        given-names: Dashiell
+    conference:
+      name: "US-RSE '26"
+    year: 2026
+    doi: 10.5281/zenodo.23465689
