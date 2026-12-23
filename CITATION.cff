@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Quail in your research, please cite it."
+type: software
+title: "Quail: An Environment for Agentic Qualitative Analysis"
+authors:
+  - family-names: Coyier
+    given-names: Dashiell
+    affiliation: Carleton College
+license: Apache-2.0
+repository-code: https://github.com/dcoyier/Quail
