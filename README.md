@@ -6,55 +6,55 @@
 
 ## **Best Poster, US-RSE ’26:** [Introducing Quail: An Environment for Agentic Qualitative Analysis](https://doi.org/10.5281/zenodo.23465689)
 
-Quail is an environment for agentic qualitative analysis. An agent works in 
-a Python kernel to study a corpus of text.
+Quail is an environment for agentic qualitative analysis. Agents use a
+Python kernel to explore a collection of texts.
 
-Agents using Quail should also read [`USING_QUAIL.md`](USING_QUAIL.md) completely.
-It is the manual for using Quail and details the analysis language, the CLI,
-how to share work, and how to start and continue studies.
+Agents should read [`USING_QUAIL.md`](USING_QUAIL.md) in full. It covers the
+analysis language, the CLI, how to share your work, and how to start or
+resume a study.
 
-Here's some vocab about Quail to provide an initial understanding:
+Here are a few terms you'll see throughout Quail.
 
-- A **dataset** is an immutable grid of entries by fields (rows x columns),
-  and it's imported from a CSV. Every entry has an `id` field, which is
-  either provided by the user or assigned by Quail.
-- A **session** is a persistent workspace on one **dataset**, with its
-  **tags** and recorded analysis history. Tags are values the user writes
-  onto entries, scoped to that session. Its Python kernel holds your variables,
-  functions, and classes.
-- A **cell** is one block of code that is submitted to the kernel.
-  While the kernel is open, variables persist across cells. **Tags** are
-  even more durable, lasting across kernel runs in a **session**. A cell's tag
-  writes commit together or not at all.
+- A **dataset** is an immutable grid of entries (rows) and fields (columns)
+  imported from a CSV. Every entry has an `id` field. You can supply the
+  IDs yourself or let Quail assign them.
+- A **session** is a persistent workspace for one **dataset**. It keeps
+  your **tags** and a record of your analysis. Tags are values you assign
+  to entries within that session. The session's Python kernel holds your
+  variables, functions, and classes.
+- A **cell** is a block of code you submit to the kernel. Variables persist
+  across cells while the kernel runs. **Tags** persist across kernel runs
+  in the same **session**. Quail commits all of a cell's tag changes together
+  or none at all.
 - **Cells** use ordinary Python plus the **analysis language**: `Field`,
   reusable expressions and predicates, and four core verbs (`count`,
   `retrieve`, `values`, `tag`). Expressions are lightweight recipes you
-  can combine and reuse in Python. The verbs execute inside the kernel,
-  compiling expressions to SQLite queries. Source data stays read-only;
-  `tag` writes session annotations.
-- The last layer is a **study**, a directory of text files to keep things organized.
-  It contains a concise config (`quail.toml`), datasets, session logs recording
-  code, output, and committed tag changes, and optional shared embedding vectors.
-  Each kernel run creates its own log. These files are designed to travel with
-  the study through Git.
+  can combine and reuse in Python. The verbs run inside the kernel and
+  compile expressions into SQLite queries. The source data stays read-only.
+  `tag` writes annotations for the current session.
+- A **study** keeps your work together in a directory of text files. It
+  contains a short configuration file (`quail.toml`), datasets, session logs,
+  and optional shared embedding vectors. Each kernel run gets its own log
+  of code, output, and committed tag changes. You can share the whole study
+  through Git.
 
 ## Installation
 
-Quail runs on Linux and macOS with Python 3.12 or later. To install (with
-git and [uv](https://docs.astral.sh/uv/getting-started/installation/)
-already installed):
+Quail runs on Linux and macOS with Python 3.12 or later. Once you have
+Git and [uv](https://docs.astral.sh/uv/getting-started/installation/)
+installed, run the following commands to install Quail.
 
 ```sh
 git clone --depth 1 https://github.com/dcoyier/Quail.git
 cd Quail && uv sync --locked --no-dev --python 3.12 && . .venv/bin/activate
 ```
 
-Semantic search through the **analysis language** requires also
-setting up Ollama locally or an OpenAI-compatible endpoint, configured per study
-and per dataset. You're now ready to read [`USING_QUAIL.md`](USING_QUAIL.md).
-\
-\
-The goal of Quail is to provide a medium to *explore* a dataset, usually one with
-plenty of text.
+To use semantic search in the **analysis language**, you'll also need to
+set up Ollama locally or use an OpenAI-compatible endpoint. Configure
+semantic search for each study and dataset.
+
+You're ready to read [`USING_QUAIL.md`](USING_QUAIL.md).
+
+Quail is built to help you *explore* datasets, especially those with lots of text.
 
 Apache-2.0 · Python 3.12+
