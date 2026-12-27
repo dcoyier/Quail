@@ -11,6 +11,8 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from html import escape
+from importlib.resources import files
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -21,8 +23,13 @@ try:
 except ImportError:  # Windows: appends still work, but only one writer at a time is safe
     fcntl = None  # type: ignore[assignment]
 
-type Step = dict[str, Any]
-PAGE = Path(__file__).with_name("watch.html")
+Step = dict[str, Any]
+PAGE = files("quail").joinpath("watch.html")
+
+
+def encoded(value: object) -> str:
+    """Plain JSON, including inside a script element containing quoted source text."""
+    return json.dumps(value, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
 class Journal:
@@ -64,8 +71,9 @@ class Journal:
             if fcntl:
                 fcntl.flock(stream, fcntl.LOCK_EX)
             page = self.folder / "watch.html"
-            if not page.exists() or page.read_bytes() != PAGE.read_bytes():
-                page.write_bytes(PAGE.read_bytes())
+            template = PAGE.read_bytes()
+            if not page.exists() or page.read_bytes() != template:
+                page.write_bytes(template)
             yield stream  # closing the file releases the lock
 
     def append(self, stream: BinaryIO, step: Step) -> Step:
@@ -74,10 +82,25 @@ class Journal:
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
             **step,
         }
-        text = json.dumps(step, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
-        line = f"quail({text});\n".encode()
+        line = f"quail({encoded(step)});\n".encode()
         stream.write(line)
         stream.flush()
         self.last += 1
         self.offset += len(line)
         return step
+
+    def report(self, steps: list[Step]) -> Path:
+        """Use the live template with an embedded snapshot and a plain-text fallback."""
+        study = steps[0]["spec"]
+        title = escape(study.get("title") or study["file"])
+        summary = "".join(
+            f"<li>{escape(s['spec']['text'])}</li>" for s in steps if s["do"] == "finding"
+        )
+        snapshot = (
+            f"<h1>{title}</h1><ol>{summary}</ol>"
+            f'<script type="application/json" id="snapshot">{encoded(steps)}</script>'
+        )
+        page = self.folder / "report.html"
+        template = PAGE.read_text(encoding="utf-8")
+        page.write_text(template.replace("<!-- snapshot -->", snapshot), encoding="utf-8")
+        return page

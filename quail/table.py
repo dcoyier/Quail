@@ -24,7 +24,7 @@ from quail.expr import HABITS, OPS, Expression, QuailError, columns, english, is
 from quail.journal import Journal, Step
 from quail.steps import _quote, brief, history, perform, present, profile
 
-type Expr = list[Any]
+Expr = list[Any]
 NOTHING = {"", "NA", "N/A", "n/a", "NaN", "nan", "null", "None"}  # blanks, in a column of numbers
 
 
@@ -378,6 +378,15 @@ class Table(View):
         self._sync()
         print(history(self, n))
 
+    def report(self) -> Path:
+        """Replay this study and save a standalone HTML report, including source excerpts."""
+        steps = []
+        for step, error in replay(self._path):
+            if error:
+                raise QuailError(error)
+            steps.append(step)
+        return self._journal.report(steps)
+
     # The journal
 
     def _sync(self) -> None:
@@ -510,3 +519,28 @@ class Table(View):
 
     def __repr__(self) -> str:
         return profile(self)
+
+
+def replay(source: Path) -> Iterator[tuple[Step, str | None]]:
+    """Replay instructions against the original CSV, including the evidence shown."""
+    table = Table.__new__(Table)
+    journal = Journal(source.with_suffix(".quail"))
+    table._begin(source, journal)
+    keys = ("result", "spec", "page")
+    for step in journal.new():
+        table._agent = step["by"]
+        do, spec, n = step["do"], step["spec"].copy(), step["n"]
+        if n == 1 and do != "open":
+            raise QuailError("Journal has no initial source fingerprint")
+        fresh = perform(table, do, spec)
+        page = present(table, do, spec, fresh)
+        # Compared as text, because Python counts True and 1 as equal.
+        now, then = (json.dumps(x) for x in ([fresh, spec, page], [step[k] for k in keys]))
+        difference = None
+        if now != then:
+            what = "result" if json.dumps(fresh) != json.dumps(step["result"]) else "evidence"
+            difference = f"#{n} {what} differs: {page['say']}"
+        table._apply({**step, "spec": spec, "result": fresh})
+        yield step, difference
+    if not journal.last or journal.offset != journal.path.stat().st_size:
+        raise QuailError("Empty or incomplete journal")

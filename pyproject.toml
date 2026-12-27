@@ -3,7 +3,7 @@ name = "quail"
 version = "1.0.0a0"
 description = "A small language for analysing texts, in steps anyone can follow"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{ name = "Dashiell Coyier" }]
 dependencies = []
@@ -28,13 +28,13 @@ addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py311"
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
 strict = true
 files = ["quail"]

@@ -267,3 +267,21 @@ def test_untitled_study_is_unchanged(source: Path) -> None:
     assert set(step["spec"]) == {"file", "hash"}
     assert step["page"]["code"] == "d = quail.open('notes.csv')"
     verify(source)
+
+
+def test_report_verifies_then_freezes_a_study(source: Path) -> None:
+    d = quail.open(source, title="A & B")
+    d.read(["b"])
+    d.finding("A </script> in a finding [#2]")
+    report = d.report()
+    html = report.read_text(encoding="utf-8")
+    assert "A &amp; B" in html and "A &lt;/script&gt;" in html
+    payload = html.split('id="snapshot">', 1)[1].split("</script>", 1)[0]
+    assert json.loads(payload) == list(Journal(report.parent).new())
+    d.count()
+    assert report.read_text(encoding="utf-8") == html
+    log = d._journal.path
+    log.write_text(log.read_text().replace("Climate policy", "Altered", 1))
+    with pytest.raises(quail.QuailError, match="#2 evidence differs"):
+        d.report()
+    assert report.read_text(encoding="utf-8") == html

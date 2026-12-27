@@ -102,6 +102,11 @@ td:first-child,th:first-child{padding:0}
 </style>
 </head>
 <body>
+<div id="fallback">
+<!-- snapshot -->
+<p>Open this file in a browser with JavaScript enabled to review the evidence and any warnings.</p>
+</div>
+<div id="viewer" hidden>
 <a class="vh" href="#steps">Skip to the steps</a>
 <header id="study"><h1 id="title">Waiting for the study</h1>
 <p class="soft" id="state">Saved steps will appear here automatically.</p></header>
@@ -111,7 +116,7 @@ td:first-child,th:first-child{padding:0}
 <main id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></main>
 <button id="jump" hidden></button>
 <p class="vh" role="status" id="live"></p>
-<noscript>This page needs JavaScript to read journal.js, which is plain text and can also be opened directly.</noscript>
+</div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
@@ -351,9 +356,18 @@ function tick() {
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("pause").ariaLabel = $("pause").textContent + " automatic updates"; status(); tick(); };
 $("jump").onclick = () => { const t = $("cells").children[$("cells").children.length - unread]; unread = 0; t.focus({preventScroll: true}); t.scrollIntoView(); status(); };
 addEventListener("scroll", jumpStatus, {passive: true});
-document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
-setInterval(status, 5000);
-tick();
+const snapshot = $("snapshot");
+$("viewer").hidden = false;
+if (snapshot) {
+  $("pause").hidden = true;
+  take(JSON.parse(snapshot.textContent));
+  $("state").textContent = [opened().spec.title && opened().spec.file, count(total(), "row")].filter(Boolean).join(" · ");
+} else {
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+  setInterval(status, 5000);
+  tick();
+}
+$("fallback").remove();
 </script>
 </body>
 </html>

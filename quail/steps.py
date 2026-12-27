@@ -34,8 +34,8 @@ from quail.journal import Journal, Step
 if TYPE_CHECKING:
     from quail.table import Table
 
-type Expr = list[Any]
-type Spec = dict[str, Any]
+Expr = list[Any]
+Spec = dict[str, Any]
 BLANK = "(blank)"
 WORD = re.compile(r"\b[^\W\d_]\w{2,}")  # same word boundaries as .has()
 

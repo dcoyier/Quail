@@ -58,7 +58,7 @@ agent's context, apart from the matched wording and short warnings.
 
 ## Using it with an agent
 
-Quail needs Python 3.12 or later and has no other dependencies.
+Quail needs Python 3.11 or later and has no other dependencies.
 
 ```sh
 git clone --depth 1 https://github.com/dcoyier/Quail.git
