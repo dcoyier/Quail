@@ -269,6 +269,8 @@ class Result:
 
     @property
     def ids(self) -> list[str]:
+        if "ids" not in self.step["result"]:
+            raise QuailError("Only read() lists row IDs. Try d[condition].read(8).ids")
         return list(self.step["result"]["ids"])
 
 

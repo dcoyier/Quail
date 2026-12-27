@@ -425,10 +425,16 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
     elif where and do in ("count", "rule", "describe"):
         kept.sort(key=t._order.__getitem__)
         if "was" in result:
-            before = set(t._rows(["col", spec["name"]]))
+            previous = ["col", spec["name"]]
+            before, after = set(t._rows(previous)), set(kept)
+            # Centre a removed excerpt on the phrase the previous rule matched.
+            old = marks if t._legacy else patterns(t, previous)
             page["passages"] = [
-                passage(t, i, marks) | {"moved": direction}
-                for direction, moved in (("in", set(kept) - before), ("out", before - set(kept)))
+                passage(t, i, highlight) | {"moved": direction}
+                for direction, moved, highlight in (
+                    ("in", after - before, marks),
+                    ("out", before - after, old),
+                )
                 for i in sorted(moved, key=t._order.__getitem__)[:2]
             ]
         else:
@@ -805,6 +811,9 @@ def brief(t: Table, step: Step, first: bool | None) -> str:
             lines.extend(f"{k} | {q}" for k, q in spec.get("quotes", {}).items())
         else:
             code = page["code"] + "\n"
+            if "was" in step["result"] and page.get("passages"):
+                examples = [f"{p['moved']} {p['id']}" for p in page["passages"]]
+                lines.append("examples: " + ", ".join(examples))
     return f"{code}#{step['n']} " + "\n".join(lines)
 
 

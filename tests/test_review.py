@@ -109,3 +109,15 @@ def test_mention_counts_stay_distinct_from_rows(tmp_path: Path) -> None:
     assert r.step["page"]["found"] == [["good", 2], ["not good", 1]]
     d.finding("Mixed wording [#5]", quotes={2: "good overall"})
     assert str(d.step(6)) == "#6 Mixed wording [#5]\n2 | good overall"
+
+
+def test_removed_example_keeps_the_old_match_in_view(tmp_path: Path) -> None:
+    d = study(tmp_path, "text\n" + "old " * 300 + "late\ndelayed\n")
+    d.delay = d.text.has("late")
+    d.delay = d.text.has("delayed")
+    change = d.step(3)
+    assert "examples: in 2, out 1" in str(change)
+    assert [p["text"][1] for p in change.step["page"]["passages"]] == ["delayed", "late"]
+    with pytest.raises(quail.QuailError, match="read"):
+        _ = change.ids
+    assert d.report().is_file()
