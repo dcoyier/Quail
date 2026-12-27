@@ -110,7 +110,7 @@ def test_denominators_and_findings(source: Path) -> None:
     only = labeled.count(by="topic")
     assert only.step["result"]["share_of"] == "all" and "rate in" not in str(only)
     d.finding("4 hits, 66.7% of matches, 40% within A, not 4% [#2]")
-    assert d._results[d._journal.last]["loose"] == ["4%"]
+    assert d.step(d._journal.last).step["result"]["loose"] == ["4%"]
     verify(source)
 
 
@@ -125,14 +125,14 @@ def test_handoff(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "3 rows labelled by coder-a" in str(b)
     assert "secret" not in str(b) and "climate" in str(b)
     b.label("tone_b", {"a": "secret", "b": "neutral"})
-    assert b._results[5]["unseen"] == ["a", "b"]
+    assert b.step(5).step["result"]["unseen"] == ["a", "b"]
     assert "2 shown before" in str(a.read(6))
     assert "shown before" not in str(b.read(6))
     r = b.agree("tone_a", "tone_b")
     assert "tone_a | tone_b" in str(r) and "1 omitted" in str(r)
     assert "50.0%" in str(r)
     b.finding("50% agreement [#8]")
-    assert b._results[9]["loose"] == [] and "#9 50% agreement" in str(a)
+    assert b.step(9).step["result"]["loose"] == [] and "#9 50% agreement" in str(a)
     assert "#9 [coder-b] 50% agreement" in history(b, 2)
     assert b.agree("tone_b", "tone_b").n == 2
     b.label("third", {"d": "x"})
@@ -212,7 +212,7 @@ def test_word_shares(source: Path) -> None:
     assert "No comparison" in str(d.terms())
     assert "mean, median" in str(d.describe(d.text.words()))
     d.finding("100% versus 0% [#2]")
-    assert not d._results[5]["loose"]
+    assert not d.step(5).step["result"]["loose"]
     verify(source)
 
 
@@ -252,7 +252,7 @@ def test_rule_changes_and_membership(source: Path) -> None:
 def test_labels_are_shares_even_when_some_rows_have_none(source: Path) -> None:
     d = quail.open(source)
     d.label("tone", {"a": "calm", "b": "cross"}, means={"calm": "measured wording"})
-    assert d._results[d._journal.last]["undefined"] == ["cross"]
+    assert d.step(d._journal.last).step["result"]["undefined"] == ["cross"]
     table = d[d.text.has("clim*")].count(by=["party", "tone"])
     assert table.step["result"]["share_of"] == "first"
     assert all(n == 0 or of >= n for _, (n, of) in table.items())
@@ -305,7 +305,7 @@ def test_finding_evidence(source: Path) -> None:
         with pytest.raises(quail.QuailError, match="No cited"):
             d.finding("Wrong row, wording or step [#2]", quotes=quotes)
     d.finding("Nobody said “increase” in 2009 [#2]")
-    assert d._results[6]["loose"] == ["2009"]
+    assert d.step(6).step["result"]["loose"] == ["2009"]
     verify(source)
 
 

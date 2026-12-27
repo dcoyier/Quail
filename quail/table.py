@@ -289,7 +289,7 @@ class Table(View):
         self._shown: dict[str, set[int]] = defaultdict(set)
         self._means: dict[str, dict[str, str]] = defaultdict(dict)
         self._told: set[str] = set()
-        self._results: dict[int, dict[str, Any]] = {}
+        self._applied = 0
         self._ids = self._make_ids()
         if first:
             yield first
@@ -459,7 +459,7 @@ class Table(View):
     def _apply(self, step: Step) -> None:
         """Bring this process up to date with one step, whoever took it."""
         spec = step["spec"]
-        self._results[step["n"]] = step["result"]
+        self._applied = step["n"]
         self._told.add(json.dumps(spec.get("where") or spec.get("rule")))
         match step["do"]:
             case "open":

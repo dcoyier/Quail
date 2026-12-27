@@ -271,7 +271,7 @@ def _finding(t: Table, spec: Spec) -> dict[str, Any]:
     """Look up figures and attributed excerpts in the cited steps."""
     token = r"#(\d+)" if t._legacy else r"\[#(\d+)\]"
     cites = sorted({int(n) for n in re.findall(token, spec["text"])})
-    if not cites or cites[0] < 1 or cites[-1] not in t._results:
+    if not cites or cites[0] < 1 or cites[-1] > t._applied:
         raise QuailError("A finding cites the steps it rests on, as in [#4]")
     spec["cites"] = cites
     excerpts = {k: _quote(q) for k, q in spec.get("quotes", {}).items()}
@@ -402,7 +402,7 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
                 for i in sorted(moved, key=t._order.__getitem__)[:2]
             ]
         else:
-            start = (3 * len(t._results)) % max(1, len(kept))
+            start = (3 * t._applied) % max(1, len(kept))
             page["passages"] = [passage(t, i, marks) for i in (kept[start:] + kept[:start])[:3]]
         page["near"] = near(t, where, base, marks)
     if by := spec.get("by"):

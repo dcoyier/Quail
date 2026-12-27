@@ -65,4 +65,4 @@ def test_years_in_a_finding_are_looked_up_too(tmp_path: Path) -> None:
     r = d[d.text.has("tree")].count(by="year")
     n = r.step["n"]
     d.finding(f"Trees appeared once, in 1994 and 1971 [#{n}]")
-    assert d._results[n + 1]["loose"] == ["1971"]
+    assert d.step(n + 1).step["result"]["loose"] == ["1971"]
