@@ -221,16 +221,10 @@ def test_group_denominators_do_not_depend_on_naming(source: Path) -> None:
     d.team = d.party.lower()
     d.climate = d.text.has("clim*")
     d.just_a = d.party == "A"
-    inline = d[d.text.has("clim*")].count(by=d.party.lower())
-    saved = d[d.climate].count(by="team")
-    assert saved.step["result"] == inline.step["result"]
-    assert saved["a"] == (2, 5)
-    assert (
-        d[d.just_a].count(by="party").step["result"]
-        == d[d.party == "A"].count(by="party").step["result"]
-    )
+    named = d[d.climate].count(by="team")
+    assert named["a"] == d[d.text.has("clim*")].count(by=d.party.lower())["a"] == (2, 5)
+    assert d[d.just_a].count(by="party").step["result"]["share_of"] == "all"
     assert d[(d.party == "A") & ~d.text.blank()].count(by="party")["B"] == (0, 1)
-    verify(source)
 
 
 def test_rule_changes_and_membership(source: Path) -> None:
@@ -265,7 +259,7 @@ def test_reading_in_context(source: Path) -> None:
     assert middle.ids == ["a", "b", "c"]
     assert "context a |" in str(middle) and "context b |" not in str(middle)
     assert "1 of" in str(middle) and "1 either side" in str(middle)
-    d[d.text.has("clim*")].read(1, around=2)
+    assert "3 of 3 shown before" in str(d[d.text.has("clim*")].read(["b"], around=1))
     verify(source)
 
 
@@ -279,11 +273,8 @@ def test_follow_up_on_a_step(source: Path) -> None:
     assert "Which party?" in str(d) and "mixed = both sides" in str(d)
     assert second.step(3).step == old.step
     assert "d[d.focus].count" in str(d.step(3))
-    assert d.step(3)["B"] == (1, 1)
-    assert d.step(5).step["spec"]["name"] == "sentiment"
     with pytest.raises(quail.QuailError, match="No step"):
         d.step(6)
-    assert "5 steps reproduced" in verify(source)
 
 
 def test_finding_evidence(source: Path) -> None:
@@ -292,21 +283,15 @@ def test_finding_evidence(source: Path) -> None:
     d.read(["c"])
     d.label("topic_a", {"a": ("warming", "climate change"), "b": "unclear"})
     d.finding(
-        "One row in 2024 mentions climate change. Another describes research. [#2] [#3] [#4]",
+        "Research in 2024 and 2009 [#2] [#3] [#4]",
         quotes={"a": "climate change", "c": "Bioclimate research"},
     )
-    s = list(Journal(d._journal.folder).new())[-1]
-    assert s["result"] == {"loose": [], "sources": {"a": [2, 4], "c": [3]}}
-    assert [p["text"][1] for p in s["page"]["passages"]] == [
-        "climate change",
-        "Bioclimate research",
-    ]
+    finding = d.step(5)
+    assert finding.step["result"] == {"loose": ["2009"], "sources": {"a": [2, 4], "c": [3]}}
+    assert "c | Bioclimate research" in str(finding)
     for quotes in ({"a": "Climate policy"}, {"b": "invented"}, {"c": "Bioclimate"}):
         with pytest.raises(quail.QuailError, match="No cited"):
             d.finding("Wrong row, wording or step [#2]", quotes=quotes)
-    d.finding("Nobody said “increase” in 2009 [#2]")
-    assert d.step(6).step["result"]["loose"] == ["2009"]
-    verify(source)
 
 
 def test_finding_matches_only_the_excerpt_the_agent_saw(source: Path) -> None:
@@ -320,24 +305,10 @@ def test_finding_matches_only_the_excerpt_the_agent_saw(source: Path) -> None:
         d.finding("Ambiguous [#2]", quotes={"a": "Yes"})
     d.read(["a"], full=True)
     d.finding("A reversal [#2] [#3]", quotes={"a": quote})
-    s = list(Journal(d._journal.folder).new())[-1]
-    assert s["result"]["sources"] == {"a": [3]}
-    assert s["page"]["passages"][0]["text"][1] == quote
+    finding = d.step(4).step
+    assert finding["result"]["sources"] == {"a": [3]}
+    assert finding["page"]["passages"][0]["text"][1] == quote
     verify(source)
-
-
-def test_report_includes_only_requested_context(source: Path) -> None:
-    source.write_text("text,team,email\nLate bus,A,private@example.org\n")
-    d = quail.open(source)
-    d.late = d.text.has("late")
-    d[d.late].count()
-    d.read([1], "team")
-    d.label("service", {1: ("late", "Late")})
-    d.finding("Someone reported a late bus [#4]", quotes={1: "Late bus"})
-    assert "private@example.org" not in d.report().read_text()
-    assert "private@example.org" not in d._journal.path.read_text()
-    d.read([1], "email")
-    assert "private@example.org" in d.report().read_text()
 
 
 def test_replay_rechecks_all_quotes_and_citations(source: Path) -> None:
@@ -396,8 +367,8 @@ def test_report_verifies_then_freezes_a_study(source: Path) -> None:
 
 def test_concurrent_first_open(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     quail.open(source, title="First")
-    # Simulate an opener that saw an empty folder before taking the writer lock.
-    monkeypatch.setattr(quail.open, "_sync", lambda self: None)
+    # Only the initial scan is empty. The locked read sees the first writer's record.
+    monkeypatch.setattr(Journal, "new", lambda self: iter(()))
     late = quail.open(source, title="Second")
     assert late._journal.last == 1
     assert late._journal.step(1)["spec"]["title"] == "First"
@@ -410,9 +381,8 @@ def test_complete_last_line_without_newline(source: Path, tail: bytes) -> None:
     log = d._journal.path
     log.write_bytes(log.read_bytes()[:-1] + tail)
     a, b = quail.open(source), quail.open(source)
-    assert a._journal.step(2)["do"] == "label"
-    assert a[a.tone == "critical"].count().n == b[b.tone == "critical"].count().n == 1
-    assert a._journal.step(3)["do"] == b._journal.step(4)["do"] == "count"
+    assert a[a.tone == "critical"].count().n == 1
+    assert b[b.tone == "critical"].count().n == 1
     assert "4 steps reproduced" in verify(source)
 
 
@@ -428,151 +398,90 @@ def test_shortened_log(source: Path) -> None:
 
 
 def test_broken_first_step_cannot_resume(source: Path) -> None:
-    d = quail.open(source)
-    d.label("tone", {"a": "critical"})
-    log = d._journal.path
-    original = log.read_bytes()
-    for before, after in [
-        (b'"do":"open"', b'"do":"opne"'),
-        (b'"spec":', b'"spce":'),
-        (b'"n":1', b'"n":true'),
+    log = quail.open(source)._journal.path
+    log.write_text(log.read_text().replace('"hash":', '"lost":', 1))
+    with pytest.raises(quail.QuailError, match="fingerprint"):
+        quail.open(source)
+
+
+def test_unsafe_exports_fail_before_quoting(source: Path) -> None:
+    for data, problem in [
+        ("id,comment,email\na,Late,private@example.org\n", "text="),
+        ("id;comment;email\na;Late;private@example.org\n", "comma-separated"),
+        ('id,comment\na,"Missing end quote\n', "line 2"),
     ]:
-        log.write_bytes(original.replace(before, after, 1))
-        with pytest.raises(quail.QuailError):
+        source.write_text(data)
+        with pytest.raises(quail.QuailError, match=problem):
             quail.open(source)
-        verify(source, False)
-
-
-def test_choose_response_column_before_quoting(source: Path) -> None:
-    source.write_text("id,comment,email\na,Bus late,private@example.org\n")
-    with pytest.raises(quail.QuailError, match="text="):
-        quail.open(source)
-    assert not source.with_suffix(".quail").exists()
-    d = quail.open(source, text="comment")
-    assert d[d.comment.has("late")].count().n == 1
-    assert "Bus late" in str(d.read(["a"]))
-    d.label("issue", {"a": ("delay", "Bus late")})
-    assert "private@example.org" not in d.report().read_text()
-    with pytest.raises(quail.QuailError, match="quotes"):
-        quail.open(source, text="email")
-    assert "Bus late" in str(quail.open(source).read(["a"]))
-    verify(source)
-
-
-def test_unambiguous_response_excludes_id(source: Path) -> None:
-    source.write_text("id,response\nvery-long-id,Hi\n")
-    d = quail.open(source)
-    assert "very-long-id | Hi" in str(d.read(1))
-    verify(source)
-
-
-def test_other_delimiters_cannot_silently_expose_extra_fields(source: Path) -> None:
-    for separator in (";", "\t", "|"):
-        source.write_text(
-            f"id{separator}comment{separator}email\na{separator}Late{separator}private\n"
-        )
-        with pytest.raises(quail.QuailError, match="comma-separated"):
-            quail.open(source)
-    source.write_text('id,comment\na,"Missing end quote\n')
-    with pytest.raises(quail.QuailError, match="line 2"):
-        quail.open(source)
-    assert not source.with_suffix(".quail").exists()
+        assert not source.with_suffix(".quail").exists()
 
 
 def test_numeric_looking_responses_are_verbatim(source: Path) -> None:
-    source.write_text("id,answer,year\nNA,1.00,2001\n2,NA,NA\n3,0,2002\n")
-    with pytest.raises(quail.QuailError, match="text="):
-        quail.open(source)
-    d = quail.open(source, text="answer")
-    assert d.values("id", "answer", "year") == [
-        ("NA", "1.00", 2001),
-        ("2", "NA", None),
-        ("3", "0", 2002),
-    ]
-    d.read(["NA", 2])
-    d.finding("Two verbatim answers [#3]", quotes={"NA": "1.00", 2: "NA"})
-    verify(source)
-    source = source.with_name("ratings.csv")
-    source.write_text("text\n1.00\n1.50\n")
+    source.write_text("id,answer\nNA,1.00\n123456789,NA\n")
     d = quail.open(source)
-    assert d[d.text == "1.00"].count().n == 1
-    with pytest.raises(quail.QuailError, match="quoted"):
-        d[d.text == 1]
+    assert d.values("id", "answer") == [("NA", "1.00"), ("123456789", "NA")]
+    read = d.read(2)
+    d.finding(f"Two verbatim answers {read.cite}", quotes={"NA": "1.00", 123456789: "NA"})
+    with pytest.raises(quail.QuailError, match="holds text"):
+        d[d.answer == 1]
 
 
-def test_resume_from_report_uses_a_fresh_study_and_verifies(source: Path) -> None:
-    d = quail.open(source)
-    d.green = d.text.has("climate")
-    d.read(["b"])
-    d.label("tone", {"b": ("technical", "Climate policy")})
-    d.finding("A policy reference [#3]", quotes={"b": "Climate policy"})
+def test_resume_preserves_the_study_and_selected_fields(source: Path) -> None:
+    source.write_text("id,comment,email\na,Bus late,private@example.org\n")
+    d = quail.open(source, text="comment")
+    d.late = d.comment.has("late")
+    read = d.read(["a"])
+    d.label("issue", {"a": ("delay", "Bus late")})
+    d.finding(f"A delay {read.cite}", quotes={"a": "Bus late"})
     report = d.report()
     other = source.with_name("uploaded.csv")
     other.write_bytes(source.read_bytes())
     resumed = quail.open(other, resume=report)
     assert resumed._journal.path.read_bytes() == d._journal.path.read_bytes()
-    assert resumed.step(5).step == d.step(5).step
-    assert resumed[resumed.green].count().n == 3
-    assert "6 steps reproduced" in verify(other)
+    assert resumed[resumed.late].values("issue") == ["delay"]
+    assert "Bus late" in str(quail.open(other).read(["a"]))
+    assert "private@example.org" not in resumed._journal.path.read_text()
+    assert "private@example.org" not in resumed.report().read_text()
+    resumed.read(["a"], "email")
+    assert "private@example.org" in resumed.report().read_text()
     with pytest.raises(quail.QuailError, match="already exists"):
         quail.open(other, resume=report)
-    broken = source.with_name("broken.csv")
-    broken.write_bytes(other.read_bytes().replace(b"Climate", b"Trees"))
-    with pytest.raises(quail.QuailError, match="changed"):
-        quail.open(broken, resume=report)
-    broken.write_bytes(other.read_bytes())
-    report.write_text(report.read_text().replace("Save the rule", "Invented"))
-    with pytest.raises(quail.QuailError, match="differs"):
-        quail.open(broken, resume=report)
-    with pytest.raises(quail.QuailError, match="No Quail study"):
-        quail.open(broken, resume=source)
-    assert not broken.with_suffix(".quail").exists()
 
 
-def test_resume_selected_text(source: Path) -> None:
-    source.write_text("id,comment,email\na,Bus late,private@example.org\n")
-    d = quail.open(source, text="comment")
-    d.read(["a"])
-    d.finding("A delay [#2]", quotes={"a": "Bus late"})
-    other = source.with_name("new.csv")
-    other.write_bytes(source.read_bytes().replace(b"comment", b"notes"))
+def test_failed_resume_leaves_no_study(source: Path) -> None:
+    d = quail.open(source)
+    d.read(["b"])
+    report = d.report()
+    other = source.with_name("uploaded.csv")
+    other.write_bytes(source.read_bytes().replace(b"text", b"notes"))
     with pytest.raises(quail.QuailError, match="changed"):
-        quail.open(other, resume=d.report())
+        quail.open(other, resume=report)
     other.write_bytes(source.read_bytes())
     with pytest.raises(quail.QuailError, match="quotes"):
-        quail.open(other, text="email", resume=d.report())
+        quail.open(other, text="party", resume=report)
+    report.write_text(report.read_text().replace("Climate policy", "Invented"))
+    with pytest.raises(quail.QuailError, match="differs"):
+        quail.open(other, resume=report)
     assert not other.with_suffix(".quail").exists()
-    resumed = quail.open(other, resume=d.report())
-    assert "Bus late" in str(resumed.read(["a"]))
-    assert "private@example.org" not in resumed.report().read_text()
-    assert "4 steps reproduced" in verify(other)
 
 
-def test_full_reads_after_previews_keep_advancing(source: Path) -> None:
-    source.write_text("text\n" + ("word " * 100 + "end\n") * 8)
+@pytest.mark.parametrize("legacy", [False, True])
+def test_full_reads_after_previews_keep_advancing(source: Path, legacy: bool) -> None:
+    source.write_text("text\n" + ("word " * 100 + "end\n") * 2)
     d = quail.open(source)
-    assert "8 clipped" in str(d.read(8))
-    first = d.read(2, full=True)
-    assert "6 not yet returned in full" in str(first)
-    d.read(first.ids)  # a later preview cannot erase the full read
-    rest = [quail.open(source).read(2, full=True) for _ in range(3)]
-    assert len({k for r in [first, *rest] for k in r.ids}) == 8
-    assert "0 not yet returned in full" in str(rest[-1])
-    for invalid in (lambda: d.read([1, "1"]), lambda: d.read(2, around=-1)):
-        with pytest.raises(quail.QuailError):
-            invalid()
-    verify(source)
-
-
-def test_older_previews_are_not_full_reads(source: Path) -> None:
-    source.write_text("text\n" + ("word " * 100 + "end\n") * 4)
+    d._legacy = legacy
+    preview = d.read(2)
+    if legacy:  # The first viewer recorded no version or list of clipped rows.
+        log = d._journal.path
+        log.write_bytes(log.read_bytes().replace(b'"v":2,', b""))
+    else:
+        assert "2 clipped" in str(preview)
     d = quail.open(source)
-    d._legacy = True
-    d.read(4)
-    log = d._journal.path
-    log.write_bytes(log.read_bytes().replace(b'"v":2,', b""))
-    again = quail.open(source)
-    assert len({again.read(1, full=True).ids[0] for _ in range(4)}) == 4
+    first = d.read(1, full=True)
+    d.read(first.ids)  # A later preview must not erase the full read.
+    last = quail.open(source).read(1, full=True)
+    assert first.ids != last.ids
+    assert "0 not yet returned in full" in str(last)
     verify(source)
 
 

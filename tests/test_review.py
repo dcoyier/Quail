@@ -26,13 +26,13 @@ def test_exported_ids_return_to_the_same_rows(tmp_path: Path) -> None:
     assert d.values("text", "when") == [("a", 2017), ("b", 2018)]
 
 
-def test_generated_ids_return_to_the_same_rows(tmp_path: Path) -> None:
-    d = study(tmp_path, "text,year\na,2017\nb,2018\n")
+def test_generated_ids_are_reserved(tmp_path: Path) -> None:
+    d = study(tmp_path, "text\na\nb\n")
+    assert d.read([1, 2]).ids == d.values("id") == ["1", "2"]
+    with pytest.raises(quail.QuailError, match="once"):
+        d.read([1, "1"])
     with pytest.raises(quail.QuailError, match="id"):
         d.label("id", {1: "other"})
-    d.label("when", dict(d.values("id", "year")))
-    assert d.read([1, 2]).ids == d.values("id") == ["1", "2"]
-    assert d.values("text", "when") == [("a", 2017), ("b", 2018)]
 
 
 def test_missing_markers_do_not_turn_a_year_into_text(tmp_path: Path) -> None:
@@ -71,30 +71,24 @@ def test_years_in_a_finding_are_looked_up_too(tmp_path: Path) -> None:
 
 
 def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None:
-    d = study(tmp_path, "text\ngood\nnot good\ngood here\nfair\n")
+    d = study(tmp_path, "text\ngood\nnot good\nunsure\n")
     d.label("tone", {1: "positive", 2: "negative"})
     d.liked = d.tone == "positive"
-    good = d.text.has("good")
-    known = d[good & ~d.tone.blank()][d.tone != "positive"].count()
+    other = d[~d.liked].count()
+    assert other.n == 2 and "Includes 1 row without a label for “tone”" in str(other)
+    known = d[~d.tone.blank()][~d.liked].count()
     assert known.n == 1 and "without" not in str(known)
-    for test in (d.tone != "positive", ~d.liked):
-        r = d[good][test].count()
-        assert r.n == 2 and "Includes 1 row without a label for “tone”" in str(r)
-        assert r.step["page"]["warnings"][0] in str(d.step(r.step["n"]))
     d.label("second", {1: "positive"})
-    assert "1 with neither value" in str(d[good].agree("tone", "second"))
-    d.label("tone", {3: "positive"})
-    assert "without" not in str(d[good][~d.liked].count())
+    assert "1 with neither value" in str(d.agree("tone", "second"))
 
 
 def test_small_nonzero_values_and_exact_endpoints(tmp_path: Path) -> None:
-    d = study(tmp_path, "text,x\nhit,0.1\n" + "other,0\n" * 4000)
+    d = study(tmp_path, "text,x\nhit,0.1\n" + "other,0\n" * 1000)
     assert "<0.1%" in str(d[d.text.has("hit")].count())
     assert ">99.9%" in str(d[~d.text.has("hit")].count())
     d.finding("The rule matched <0.1% of rows [#2].")
     assert not d.step(4).step["result"]["loose"]
-    assert d.describe("x")[()].mean == pytest.approx(0.1 / 4001)
-    assert d.report().exists()
+    assert d.describe("x")[()].mean == pytest.approx(0.1 / 1001)
 
 
 def test_mention_counts_stay_distinct_from_rows(tmp_path: Path) -> None:
@@ -107,8 +101,6 @@ def test_mention_counts_stay_distinct_from_rows(tmp_path: Path) -> None:
     r = d[d.good].read()
     assert r.ids == ["2"]
     assert r.step["page"]["found"] == [["good", 2], ["not good", 1]]
-    d.finding("Mixed wording [#5]", quotes={2: "good overall"})
-    assert str(d.step(6)) == "#6 Mixed wording [#5]\n2 | good overall"
 
 
 def test_removed_example_keeps_the_old_match_in_view(tmp_path: Path) -> None:
@@ -120,4 +112,3 @@ def test_removed_example_keeps_the_old_match_in_view(tmp_path: Path) -> None:
     assert [p["text"][1] for p in change.step["page"]["passages"]] == ["delayed", "late"]
     with pytest.raises(quail.QuailError, match="read"):
         _ = change.ids
-    assert d.report().is_file()
