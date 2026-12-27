@@ -56,7 +56,7 @@ nav div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(
 nav div a{text-align:center;padding:.38rem .8rem;border-radius:.6rem;color:var(--soft);font-weight:600}
 nav:has(#pause:not([hidden])) div{display:flex}
 nav a[aria-current]{background:var(--selected);box-shadow:0 1px 4px #13163a24;color:var(--link)}
-header p{color:var(--soft);font-size:.975rem;display:flex;align-items:center;gap:.45rem}
+header p{color:var(--soft);font-size:.975rem;display:flex;align-items:center;gap:.45rem;font-variant-numeric:tabular-nums}
 header svg{width:1rem;height:1rem;flex:none}
 section{margin-top:1.95rem}
 #findings,#entries,#fallback ol,.step{background:var(--bg);border-radius:var(--radius);padding:0 var(--pad);list-style:none;box-shadow:var(--shadow)}
@@ -636,10 +636,6 @@ function take(all) {
   }
   if (!first) $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
 }
-function ago(ms) {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return s < 60 ? count(s, "second") + " ago" : s < 3600 ? count(Math.round(s / 60), "minute") + " ago" : new Date(Date.now() - ms).toLocaleString();
-}
 const nav = document.querySelector("nav"), sections = [...nav.querySelectorAll("a")].slice(1).reverse();
 let current;
 function jumpStatus() {
@@ -664,8 +660,13 @@ function status() {
   if (!steps.length) { if (misses > 3) $("state").textContent = "Waiting for journal.js in this folder."; return; }
   const file = opened(), info = [file?.spec.title && file.spec.file, file && count(file.result.rows, "row")];
   if (snapshot && steps.some(s => s.page.passages?.length)) info.push("Includes source text");
-  if (!snapshot) info.push(paused ? "Updates paused" : misses > 3 ? "Cannot read journal.js" : `Updated ${ago(Date.now() - Date.parse(steps.at(-1).at))}`);
-  $("state").textContent = info.filter(Boolean).join(" · ");
+  // A relative time can wrap onto another line between updates, moving the reader's place.
+  if (!snapshot) {
+    const time = new Date(steps.at(-1).at).toLocaleString();
+    info.push(paused ? "Updates paused · " + time : misses > 3 ? "Cannot read journal.js" : "Updated " + time);
+  }
+  const message = info.filter(Boolean).join(" · ");
+  if ($("state").textContent !== message) $("state").textContent = message;
 }
 function tick() {
   clearTimeout(timer);
@@ -693,7 +694,6 @@ if (snapshot) {
   take(JSON.parse(snapshot.textContent));
 } else {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
-  setInterval(status, 5000);
   tick();
 }
 </script>
