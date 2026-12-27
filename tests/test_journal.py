@@ -400,11 +400,12 @@ def test_concurrent_first_open(source: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert late._journal.step(1)["spec"]["title"] == "First"
 
 
-def test_complete_last_line_without_newline(source: Path) -> None:
+@pytest.mark.parametrize("tail", [b"", b"\r"])
+def test_complete_last_line_without_newline(source: Path, tail: bytes) -> None:
     d = quail.open(source)
     d.label("tone", {"a": "critical"})
     log = d._journal.path
-    log.write_bytes(log.read_bytes()[:-1])
+    log.write_bytes(log.read_bytes()[:-1] + tail)
     a, b = quail.open(source), quail.open(source)
     assert a._journal.step(2)["do"] == "label"
     assert a[a.tone == "critical"].count().n == b[b.tone == "critical"].count().n == 1
@@ -552,3 +553,21 @@ def test_full_reads_after_previews_keep_advancing(source: Path) -> None:
         with pytest.raises(quail.QuailError):
             invalid()
     verify(source)
+
+
+def test_older_previews_are_not_full_reads(source: Path) -> None:
+    source.write_text("text\n" + ("word " * 100 + "end\n") * 4)
+    d = quail.open(source)
+    d._legacy = True
+    d.read(4)
+    log = d._journal.path
+    log.write_bytes(log.read_bytes().replace(b'"v":2,', b""))
+    again = quail.open(source)
+    assert len({again.read(1, full=True).ids[0] for _ in range(4)}) == 4
+    verify(source)
+
+
+def test_short_text_with_late_match_fits_in_preview(source: Path) -> None:
+    source.write_text("text\nStart " + "word " * 70 + "end\n")
+    d = quail.open(source)
+    assert "Start" in str(d[d.text.has("end")].read())

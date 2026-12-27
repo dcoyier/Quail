@@ -90,7 +90,7 @@ class Journal:
                 self.offset += 1
                 self._need_lf = False
                 continue
-            if not line.endswith((b"\n", b");")):
+            if not line.endswith((b"\n", b");", b");\r")):
                 if stream.writable():  # only under the writer lock can we know this is a crash
                     stream.truncate(self.offset)
                 break

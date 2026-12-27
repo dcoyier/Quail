@@ -564,7 +564,7 @@ def passage(
         right = text.find(" ", end, end + 32)
         start = 0 if start <= 32 else left + 1 if left >= 0 else start
         end = len(text) if len(text) - end <= 32 else right if right >= 0 else end
-    elif size is None:
+    elif size is None or (not t._legacy and len(text) <= size):
         start, end = 0, len(text)
     else:
         start = max(0, first[0] - size // 2) if first[0] > size * 0.8 else 0

@@ -499,9 +499,12 @@ class Table(View):
                 self._memo.clear()
             case "read":
                 shown = self._shown[step["by"]]
-                clipped = set(step["result"].get("clipped", ()))
-                for i in spec["rows"]:
-                    shown[i] = shown.get(i, False) or i not in clipped
+                whole = spec["full"] or self._text in spec["show"]
+                text = self._columns[self._text].values
+                # Older journals record the preview itself, without a list of clipped rows.
+                for i, p in zip(spec["rows"], step["page"]["passages"], strict=True):
+                    complete = whole or text[i] is None or "".join(p["text"]) == str(text[i])
+                    shown[i] = shown.get(i, False) or complete
 
     # Writing
 
