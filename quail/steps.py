@@ -556,6 +556,11 @@ def passage(
     first = next(spans, (0, 0))
     if margin is not None:  # show the entire quotation with a little context
         start, end = max(0, first[0] - margin), min(len(text), first[1] + margin)
+        # Avoid clipping the last few words or cutting a word in half.
+        left = text.rfind(" ", max(0, start - 32), start)
+        right = text.find(" ", end, end + 32)
+        start = 0 if start <= 32 else left + 1 if left >= 0 else start
+        end = len(text) if len(text) - end <= 32 else right if right >= 0 else end
     elif size is None:
         start, end = 0, len(text)
     else:
@@ -570,7 +575,8 @@ def passage(
             at = min(b, end)
     pieces.append(text[at:end])
     pieces[0] = ("… " if start else "") + pieces[0]
-    pieces[-1] += f" … [{len(text) - end:,} more characters]" if end < len(text) else ""
+    if end < len(text):
+        pieces[-1] += " …" if margin is not None else f" … [{len(text) - end:,} more characters]"
     if not t._legacy:  # Extra columns belong in the report only if explicitly requested.
         return {"id": t._ids[row], "text": pieces}
     about = [
@@ -608,6 +614,13 @@ def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
             return f"Summarise {english(spec['value'])}" + split
         case "read":
             beside = f", with {spec['around']} either side" if spec["around"] else ""
+            if not t._legacy:
+                if not spec["chosen"]:
+                    return "Read by ID" + beside
+                if result["asked"] == result["n"] and not spec["top"]:
+                    return ("Read all matching rows" if spec["where"] else "Read all rows") + beside
+                order = f"ranked by {english(spec['top'])}" if spec["top"] else "shuffled"
+                return f"Read a sample, {order}, unseen rows first{beside}"
             if not spec["chosen"]:
                 return f"Show the agent {rows_word(result['asked'])} it asked for by id{beside}"
             how = f"ranked by {english(spec['top'])}" if spec["top"] else "drawn at random"
@@ -862,6 +875,8 @@ def history(t: Table, last: int) -> str:
             summary = s["spec"]["text"]
         elif s["do"] != "read" and "n" in r:
             summary += f": {r['n']:,}" + (f" of {r['of']:,}" if "of" in r else "")
+            if "was" in r:
+                summary += f" (+{r['added']:,} −{r['removed']:,})"
         lines.append(f"#{s['n']} [{s['by']}] {' '.join(summary.split())}")
     return "\n".join(lines)
 

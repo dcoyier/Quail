@@ -7,107 +7,129 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Quail</title>
 <style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#192428;--soft:#566467;--line:#dce3e3;--link:#09665f;--tint:#f0f7f5;--check:#8a4e00;--match:#fce79b;--small:.875rem}
-@media(prefers-color-scheme:dark){:root{--bg:#15191b;--fg:#f0f4f4;--soft:#afbdbd;--line:#394449;--link:#83d9c6;--tint:#1d302e;--check:#fac067;--match:#6b560f}}
+:root{color-scheme:light dark;--bg:#fff;--fg:#21272d;--soft:#59636c;--line:#dce2e5;--link:#145d68;--tint:#ebf5f5;--check:#8a4e00;--match:#ffe8aa;--small:.875rem;--serif:Charter,"Iowan Old Style",Georgia,"Noto Serif",serif}
+@media(prefers-color-scheme:dark){:root{--bg:#15191b;--fg:#f0f4f4;--soft:#afbdbd;--line:#394449;--link:#8adadf;--tint:#1c3339;--check:#fac067;--match:#6b560f}}
 *{box-sizing:border-box;font:inherit;margin:0;padding:0}
 [hidden]{display:none!important}
-html{scroll-padding-block-start:3.5rem}
-body{margin:auto;padding:clamp(1.25rem,5vw,3rem) 4vw;max-width:54rem;color:var(--fg);background:var(--bg);font:1rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
-h1,h2,h3,h4,b,strong{font-weight:620}
-h1{font:700 clamp(1.75rem,3vw,2.125rem)/1.15 Georgia,"Bitstream Charter",serif;letter-spacing:-.025em;text-wrap:balance;margin-bottom:.5rem}
-h2{font-size:1.25rem;line-height:1.3;letter-spacing:-.025em;margin-bottom:.6rem}
-h3{font-size:1.0625rem;letter-spacing:-.015em}
+html{scroll-padding-block-start:4rem}
+body{margin:auto;padding:0 4.5vw 4rem;max-width:calc(47rem + 9vw);color:var(--fg);background:var(--bg);font:1rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+h2,h3,h4,b,strong{font-weight:620}
+h1{font:400 clamp(1.875rem,3.4vw,2.45rem)/1.14 var(--serif);letter-spacing:-.04em;text-wrap:balance;margin:clamp(1.85rem,4vw,3.3rem) 0 .75rem}
+h2{font-size:1.2rem;line-height:1.3;letter-spacing:-.025em;margin-bottom:.8rem}
+h3{font-size:1.05rem;letter-spacing:-.015em}
 h4,small,.soft,.check,.more,.no,figcaption,summary,thead,nav,.claim{font-size:var(--small)}
 small,.soft,.no,figcaption,thead{color:var(--soft)}
 .check{color:var(--check)}
 mark{background:var(--match);color:inherit}
-a,button,summary{color:var(--link);cursor:pointer;font-weight:550}
+a,button,summary{color:var(--link);cursor:pointer;font-weight:520}
 a,button{text-underline-offset:.18em;background:none;border:0}
 button:hover,summary:hover{text-decoration:underline;text-underline-offset:.18em}
 :focus-visible{outline:2px solid var(--link);outline-offset:3px}
 .vh:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-nav{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:0 clamp(.5rem,2vw,1.65rem);margin-top:.55rem;background:var(--bg);border-bottom:1px solid var(--line)}
-nav a,nav button{padding:.65rem 0}
-nav a{color:inherit;text-decoration:none}
+#viewer{container-type:inline-size}
+nav{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:0 clamp(.65rem,2vw,1.55rem);background:var(--bg);border-bottom:1px solid var(--line)}
+nav a,nav button{padding:.88rem 0}
+nav a{color:var(--soft);text-decoration:none}
 nav a:hover{color:var(--link);text-decoration:underline}
-#pause{margin-inline-start:auto}
-section{margin-top:1.75rem}
-#findings,#fallback ol{padding-left:1.35rem}
-#findings li{padding-left:.2rem;text-wrap:pretty}
-#findings li+li{margin-top:.7rem}
+nav a[aria-current]{color:var(--link);box-shadow:inset 0 -2px var(--link)}
+nav a:first-child{margin-right:auto;display:flex;align-items:center;gap:.4rem;font:600 1rem system-ui,sans-serif;color:var(--fg);letter-spacing:-.025em}
+nav svg{width:.95rem;height:auto}
+section{margin-top:2.2rem}
+#findings{list-style:none}
+#fallback ol{padding-left:1.35rem}
+#fallback li+li,#fallback p{margin-top:.65rem}
+#findings li{font-size:1.05rem;line-height:1.64;text-wrap:pretty}
+#findings li+li{margin-top:1.1rem}
 #findings details{margin-top:.25rem}
-#findings figure{margin:.5rem 0 .85rem}
-#findings li::marker{color:var(--soft);font-variant-numeric:tabular-nums}
-#findings a,.no{white-space:nowrap}
-#findings a{font-size:.92em}
-#findings li:target,.claim{background:var(--tint)}
+#findings figure{margin:.5rem 0 .9rem}
+#findings mark{color:var(--fg);background:linear-gradient(transparent 76%,var(--match) 76%)}
+#findings blockquote{color:var(--soft)}
+.ref{white-space:nowrap;text-decoration:none;font-size:.82rem;font-weight:600;vertical-align:.09em;padding:.2rem .32rem;border-radius:.25rem;background:var(--tint)}
+.claim a.ref{background:var(--bg)}
+a.ref:hover,.claim span.ref{background:var(--link);color:var(--bg)}
+#findings li:target:not(:focus-visible){outline:2px solid var(--link);outline-offset:.4rem}
 .entry,.step{border-bottom:1px solid var(--line)}
-.entry{padding:.5rem 0}
-.entry[open]{padding-bottom:1rem}
-.entry[open]>*+*{margin:.55rem 0 0 1rem}
-.entry summary small{float:right;font-weight:400}
-.entry summary{font-size:1rem}
+.entry[open]{padding-bottom:1.1rem}
+.entry[open]>*+*{margin:.55rem 0 0 1.1rem}
+.entry summary small{margin-left:auto;text-align:right;font-weight:400;font-variant-numeric:tabular-nums}
+.entry summary{display:flex;align-items:baseline;gap:.7rem;font-size:1rem;padding:.75rem 0;color:var(--fg)}
+.entry summary strong{font-weight:560}
 .entry ul{list-style:none}
 .entry li strong{display:inline-block;min-width:6rem}
-summary,.more{min-height:1.65rem}
-summary::marker{font-size:.8em}
+summary,.more{min-height:2rem;line-height:1.55}
+summary{list-style:none;padding-block:.25rem}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";display:inline-block;flex:none;vertical-align:.1em;margin:0 .7rem 0 .1rem;border:solid currentColor;border-width:1.5px 1.5px 0 0;width:.35rem;height:.35rem;transform:rotate(45deg)}
+.entry summary::before{align-self:center;margin-right:0}
+details[open]>summary::before{transform:rotate(135deg);vertical-align:.25em}
 #cells{list-style:none}
-.step{padding:1.25rem 0;font-variant-numeric:tabular-nums}
-@supports(overflow-anchor:auto){.step:nth-child(n+41){content-visibility:auto;contain-intrinsic-size:auto 16rem}}
+.step{padding:1.4rem 0;font-variant-numeric:tabular-nums}
+@supports(overflow-anchor:auto){.step:nth-child(n+41){content-visibility:auto;contain-intrinsic-size:auto 16rem;overflow-clip-margin:.4rem}}
 .step:first-child{border-top:1px solid var(--line)}
 .step:target:not(:focus-visible){border-color:var(--link);box-shadow:inset 0 2px var(--link)}
-.step>*+*,.step details[open]>*+*{margin-top:.85rem}
-.step>.head+*{margin-top:.45rem}
-.claim{padding:.7rem .9rem}
-.claim a{margin-left:.4rem;white-space:nowrap}
-.step:not(:target) .claim{display:none}
-.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem 1rem}
-.no{font-weight:450;margin-right:.55rem;letter-spacing:0}
+.step>:not(.claim)+*,.step:target>.claim+*,.step details[open]>*+*{margin-top:.9rem}
+.step>.head+*{margin-top:.5rem}
+.claim{line-height:1.8;padding:.72rem .9rem;background:var(--tint)}
+.claim a:not(.ref){margin-left:.4rem;white-space:nowrap}
+:not(:target)>.claim{display:none}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.1rem .8rem}
+.no{font-weight:450;margin-right:.5rem;letter-spacing:0;white-space:nowrap}
 .result{font-weight:650}
 .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem}
 .number{text-align:right}
+.test{font-size:.95rem}
 .test ol,.entry ol{padding-left:1.5rem}
 .test li+li,.entry li+li{margin-top:.3rem}
 .test li::marker,.entry li::marker{font-size:var(--small);color:var(--soft)}
 .table{overflow-x:auto;overscroll-behavior-inline:contain}
 table{border-collapse:collapse;width:100%;font-size:.9375rem;line-height:1.45}
-td,th{text-align:right;padding:.35rem 0 .35rem .85rem;vertical-align:baseline}
+td,th{text-align:right;padding:.45rem 0 .45rem .85rem;vertical-align:baseline}
 th:first-child{position:sticky;left:0;background:var(--bg);text-align:left;padding-left:0;min-width:min(8rem,30vw);max-width:min(18rem,36vw)}
 th:not(:first-child),td{overflow-wrap:normal}
 td{white-space:nowrap}
 .categories tr>:nth-child(2){white-space:normal;text-align:left;overflow-wrap:anywhere}
 tbody tr:hover>*{background:var(--tint)}
-thead th{vertical-align:bottom;border-bottom:1px solid var(--line)}
-td small{display:inline-block;font-size:.9em;min-width:7ch}
+thead th{vertical-align:bottom;font-weight:590}
+tbody tr{border-top:1px solid var(--line)}
+td small{display:inline-block;font-size:.92em;min-width:7ch}
 .more+.table{margin-top:.3rem}
 .more small{font-weight:400}
-figure{border-left:2px solid var(--line);padding-left:.9rem}
-blockquote{white-space:pre-wrap}
+figure{border-left:2px solid var(--line);padding-left:1rem}
+figure:target{border-color:var(--link)}
+figure>.claim{margin-bottom:.65rem}
+blockquote{font:1.05rem/1.58 var(--serif);white-space:pre-wrap}
 figcaption{margin-top:.2rem}
+figcaption a{white-space:nowrap;padding-block:.22rem}
 figcaption strong{color:var(--fg)}
-code{display:block;font:.84rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
+code{display:block;padding:.7rem 1rem;background:color-mix(in srgb,var(--fg) 4%,var(--bg));font:.84rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
 @media(max-width:36rem){
-  :root{--small:.85rem}
-  nav{font-size:.8125rem}
-  .entry summary small{float:none;margin-left:.7rem}
+  :root{--small:.855rem}
+  nav{font-size:.835rem;gap:0 .65rem}
+  #findings li{font-size:1rem}
   .line{display:block}
   .number{display:block;text-align:left}
   table{font-size:.875rem}
   td,th{padding-left:.5rem}
   table td small{display:block;min-width:0}
-  #findings{padding-left:1.1rem}
 }
+@container(max-width:27rem){nav:has(#pause:not([hidden])){gap:0 .4rem;font-size:.8rem}nav:has(#pause:not([hidden])) a:first-child{display:none} #pause{margin-left:auto}}
+@container(max-width:18rem){nav{position:static}nav a:first-child{display:none}}
 @media(max-width:19.5rem),(max-height:25rem){nav{position:static}html{scroll-padding-block-start:.5rem}}
-@media(forced-colors:active){mark{text-decoration:underline}}
+@media(forced-colors:active){mark,a.ref{text-decoration:underline}}
 @media print{
   @page{margin:14mm}
   nav,#jump,.claim,details:not(.entry):not([open]),.more[aria-expanded=true]{display:none}
-  body{max-width:none;padding:0;font-size:10.5pt}
+  html{font-size:10.5pt}
+  body{max-width:none;padding:0}
+  h1{margin-top:0}
   h3{font-size:11.5pt}
   .step:nth-child(n){content-visibility:visible;padding:.8rem 0}
   .step .head,h2,h4,summary{break-after:avoid}
-  .entry,.step,figure,tr{break-inside:avoid}
-  summary::marker{content:""}
+  .entry,.step,.test,figure,tr{break-inside:avoid}
+  .step:has(details[open]){break-inside:auto}
+  .entry summary{padding-block:.45rem}
+  code{break-before:avoid}
+  summary::before{display:none}
   mark{text-decoration:underline}
   th:first-child{position:static}
   table{font-size:10pt}
@@ -123,11 +145,12 @@ code{display:block;font:.84rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
 </div>
 <div id="viewer" hidden>
 <a class="vh" href="#steps">Skip to the steps</a>
-<header id="study"><h1 id="title">Waiting for the study</h1>
+<nav aria-label="Study"><a href="#study" aria-label="Quail, back to title"><svg width="19" height="22" viewBox="0 0 21 24" aria-hidden="true"><path fill="currentColor" d="M3 0h10l7 7v14a3 3 0 0 1-3 3h-1c3-6-4-8-4-12a3 3 0 0 0-2-3Q8 4 6 6C5 7 6 8 7 7Q9 6 9.3 9A3 3 0 0 0 7 11Q10 10.8 8 13.6T7 24H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3m10 1v4a2 2 0 0 0 2 2h4z"/></svg>Quail</a><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="jump" hidden></button><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
+<header id="study" tabindex="-1"><h1 id="title">Waiting for the study</h1>
 <p class="soft" id="state">Saved steps will appear here automatically.</p></header>
-<nav aria-label="Study"><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="jump" hidden></button><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
+
 <main>
-<section id="found" tabindex="-1" hidden><h2>Findings</h2><ol id="findings"></ol></section>
+<section id="found" tabindex="-1" hidden><h2>Findings</h2><ol id="findings" role="list"></ol></section>
 <section id="book" tabindex="-1" hidden><h2>Codebook</h2><div id="entries"></div></section>
 <section id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></section>
 </main>
@@ -291,8 +314,9 @@ function passage(s, q, i) {
   const label = "label" in q ? (q.label === null ? "Label removed" : name(q.label)) :
     s.spec.around && s.spec.asked ? (s.spec.asked.includes(s.spec.rows[i]) ? "Selected" : "Context") : "";
   const quote = q.quote && q.text.length < 2 && " “" + s.spec.labels[q.id][1] + "”";
-  const links = s.result.sources?.[q.id].map(n => [" · ", reference(s, n)]);
-  return el("figure", {},
+  const links = s.result.sources?.[q.id].map(n => [" · ", reference(s, n, q.id)]);
+  const target = (s.do === "read" || s.do === "label") && {id: "step-" + s.n + "-row-" + (i + 1), tabIndex: -1};
+  return el("figure", target,
     el("blockquote", {dir: "auto"}, q.text.map((t, j) => j % 2 ? el("mark", {}, t) : t)),
     el("figcaption", {}, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links));
 }
@@ -305,7 +329,11 @@ function proof(s) {
   const start = s.do === "read" ? first(s) : 0;
   for (let i = start; i < passages.length; i++) {
     const q = passages[i];
-    if (q.moved && passages[i - 1]?.moved !== q.moved) out.push(el("h4", {}, q.moved === "in" ? "Brought in" : "Left out"));
+    if (q.moved && passages[i - 1]?.moved !== q.moved) {
+      const added = q.moved === "in", rows = added ? r.added : r.removed;
+      const shown = passages.filter(p => p.moved === q.moved).length;
+      out.push(el("h4", {}, added ? "Added" : "Removed", shown < rows && small(" · " + shown + " of " + N(rows) + " shown")));
+    }
     out.push(passage(s, q, i));
   }
   if (s.do === "label" && r.n > passages.length) out.push(soft(N(r.n - passages.length) + " more rows are not on this page."));
@@ -337,23 +365,37 @@ function render(s) {
 }
 
 // Keep the sentence with its evidence, including links to any other steps it cites.
-function reference(s, n) {
+function destination(hash) {
+  const target = $(hash.slice(1)), details = target?.closest("details");
+  if (details) details.open = true;
+  return target;
+}
+function reference(s, n, row) {
   const a = link(n, "Step " + n);
-  a.onclick = () => {
-    const cell = $(a.hash.slice(1));
-    if (!cell?.classList.contains("step")) return;
+  if (row == null) a.className = "ref";
+  else {
+    const step = steps[n - 1], i = step.page.passages?.findIndex(p => p.id === row);
+    if (i >= 0) {
+      a.hash += "-row-" + (i + 1);
+      a.textContent = (step.do === "label" ? "Labelled" : "Shown") + " in step " + n;
+      a.ariaLabel = a.textContent + ", row " + row;
+    }
+  }
+  a.onclick = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const target = destination(a.hash);
+    if (!target?.closest(".step")) return;
     $("claim")?.remove();
-    cell.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n), " ", link(s.n, "Back to finding")));
+    target.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n), " ", link(s.n, "Back to finding")));
   };
   return a;
 }
 function cited(s, here) {
   const parts = s.spec.text.split(s.v === 2 ? /\[#(\d+)\]/ : /\[?#(\d+)\]?/);
   return parts.map((t, i) => {
-    if (!(i % 2)) return t;
+    if (!(i % 2)) return i < parts.length - 1 ? t.replace(/ $/, "\u00a0") : t;
     const n = Number(t);
-    if (n === here) return i === parts.length - 2 && !parts[i + 1].trim() ? "" : "Step " + n;
-    return reference(s, n);
+    return n === here ? el("span", {className: "ref"}, "Step " + n) : reference(s, n);
   });
 }
 const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
@@ -371,7 +413,9 @@ function since(n, seen = new Set()) {             // which of them changed after
   return [...seen].filter(key => book.get(key).moved > n);
 }
 function stale(s) {                               // a finding is as old as the steps it cites
-  const keys = s.do === "finding" ? [...new Set(s.spec.cites.flatMap(n => since(n)))] : since(s.n).filter(key => key !== s.spec.name);
+  const keys = s.do === "finding"
+    ? [...new Set(s.spec.cites.flatMap(n => since(n)))].filter(k => !s.spec.cites.includes(book.get(k).moved))
+    : since(s.n).filter(key => key !== s.spec.name);
   return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "",
     book.get(k).last.do === "rule" ? "The definition of " : "Labels for ", `“${k}” changed in `, link(book.get(k).moved), "."]));
 }
@@ -416,7 +460,7 @@ function summary(fresh) {
     b.node.replaceChildren(...entry(key, b).flat(Infinity).filter(Boolean));
     if (focused) b.node.firstChild.focus({preventScroll: true});
   }
-  $("find").textContent = "Findings (" + $("findings").childElementCount + ")";
+  if (!snapshot) $("find").textContent = "Findings (" + $("findings").childElementCount + ")";
   for (const id of ["found", "book"]) {
     const empty = id === "found" ? !$("findings").children.length : !book.size;
     $(id).hidden = document.querySelector('nav a[href="#' + id + '"]').hidden = empty;
@@ -424,6 +468,16 @@ function summary(fresh) {
 }
 
 const end = () => document.documentElement.scrollHeight - innerHeight - scrollY < 40;
+function reading() {
+  // Keep a selected passage still, even if a warning or a new finding appears above it.
+  const selection = getSelection();
+  const node = selection.isCollapsed ? document.activeElement : selection.anchorNode?.parentElement;
+  const item = node?.closest("figure,.step,.entry,#findings li");
+  const box = item?.getBoundingClientRect();
+  if (box && box.bottom > 64 && box.top < innerHeight) return item;
+  return document.elementFromPoint(innerWidth / 2, Math.min(80, innerHeight / 2))?.closest(".step,.entry,#findings li");
+}
+let remainder = 0;
 function take(all) {
   if (all[0].at !== run || all.length < steps.length) {
     for (const id of ["cells", "findings", "entries"]) $(id).replaceChildren();
@@ -431,21 +485,26 @@ function take(all) {
   }
   const fresh = all.slice(steps.length), first = !steps.length;
   if (!fresh.length) return;
-  const follow = !first && scrollY > 0 && end() && !String(getSelection()) && !document.activeElement.closest("summary,button,a");
-  const place = !first && $("steps").getBoundingClientRect().top < 56 && [...$("cells").children].find(c => c.getBoundingClientRect().bottom > 56);
+  const follow = !first && scrollY > 0 && end() && getSelection().isCollapsed && !document.activeElement.closest("summary,button,a");
+  const place = !first && scrollY > 0 && reading();
   const was = place && place.getBoundingClientRect().top;
   for (const s of fresh) { steps.push(s); note(s); }
   const cells = fresh.filter(s => s.do !== "finding");
   $("cells").append(...cells.map(render)); summary(fresh);
   const file = opened()?.spec, last = steps.at(-1);
   document.title = $("title").textContent = file?.title || file?.file || "Quail";
+  status();
   if (first && location.hash) {
-    const t = $(location.hash.slice(1));
+    const t = destination(location.hash);
     t?.focus({preventScroll: true});
     t?.scrollIntoView();
   }
   if (!first) {
-    if (place) scrollBy(0, place.getBoundingClientRect().top - was);
+    if (place) {
+      const dy = place.getBoundingClientRect().top - was + remainder;
+      scrollBy(0, Math.round(dy));
+      remainder = dy - Math.round(dy);
+    }
     if (follow && cells.length && !end()) $("step-" + cells[0].n).scrollIntoView();
     else if (!follow) unread += cells.length;
   }
@@ -455,7 +514,17 @@ function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? count(s, "second") + " ago" : s < 3600 ? count(Math.round(s / 60), "minute") + " ago" : new Date(Date.now() - ms).toLocaleString();
 }
+const nav = document.querySelector("nav"), sections = [...nav.querySelectorAll("a")].slice(1).reverse();
+let current;
 function jumpStatus() {
+  const line = nav.offsetHeight * 1.5;
+  const next = sections.find(a => !a.hidden && $(a.hash.slice(1)).getBoundingClientRect().top < line)
+    || sections.findLast(a => !a.hidden);
+  if (next !== current) {
+    current?.removeAttribute("aria-current");
+    next?.setAttribute("aria-current", "location");
+    current = next;
+  }
   if (end()) unread = 0;
   const jump = $("jump");
   jump.hidden = !unread || $("steps").getBoundingClientRect().top > innerHeight;
@@ -468,16 +537,18 @@ function status() {
   jumpStatus();
   if (!steps.length) { if (misses > 3) $("state").textContent = "Waiting for journal.js in this folder."; return; }
   const file = opened(), info = [file?.spec.title && file.spec.file, file && count(file.result.rows, "row")];
-  $("state").textContent = [...info, paused ? "Updates paused" : misses > 3 ? "Cannot read journal.js" : `Updated ${ago(Date.now() - Date.parse(steps.at(-1).at))}`].filter(Boolean).join(" · ");
+  if (!snapshot) info.push(paused ? "Updates paused" : misses > 3 ? "Cannot read journal.js" : `Updated ${ago(Date.now() - Date.parse(steps.at(-1).at))}`);
+  $("state").textContent = info.filter(Boolean).join(" · ");
 }
 function tick() {
   clearTimeout(timer);
-  if (paused || busy) return;
+  if (paused || busy || document.hidden) return;
   busy = true; batch = [];
   const s = el("script", {src: "journal.js?t=" + Date.now()}), began = performance.now();
   s.onload = s.onerror = () => {                  // a half-written file runs no lines at all, so nothing false is shown
     const all = batch; batch = []; busy = false; s.remove();
-    timer = setTimeout(tick, Math.max(1000, 20 * (performance.now() - began)));  // at most about 5% of the time goes on reading
+    // Ease off for larger studies, but don't let a single slow read stall the live page.
+    timer = setTimeout(tick, Math.min(4000, Math.max(1000, 20 * (performance.now() - began))));
     if (!all.length) misses++; else { misses = 0; if (!paused) take(all); }
     status();
   };
@@ -486,13 +557,13 @@ function tick() {
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("pause").ariaLabel = $("pause").textContent + " automatic updates"; status(); tick(); };
 $("jump").onclick = () => { const t = $("cells").children[$("cells").children.length - unread]; unread = 0; t.focus({preventScroll: true}); t.scrollIntoView(); status(); };
 addEventListener("scroll", jumpStatus, {passive: true});
+addEventListener("resize", jumpStatus);
 const snapshot = $("snapshot");
 $("fallback").remove();
 $("viewer").hidden = false;
 if (snapshot) {
   $("pause").hidden = true;
   take(JSON.parse(snapshot.textContent));
-  $("state").textContent = [opened().spec.title && opened().spec.file, count(total(), "row")].filter(Boolean).join(" · ");
 } else {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
   setInterval(status, 5000);
