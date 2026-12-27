@@ -317,7 +317,7 @@ function range(k, e) {
 }
 function groups(s, r) {
   const by = s.spec.by, first = r.share_of === "first", rates = first || r.share_of === "group";
-  const fields = s.page.by.map((t, i) => by[i][0] === "step" ? t.slice(0, t.lastIndexOf(",")) + (by[i][2] > 1 ? " range" : "") : t);
+  const fields = s.page.by;
   const title = fields.join(", ");
   const columns = [title.charAt(0).toUpperCase() + title.slice(1), "Of " + N(r.n) + (s.spec.where ? " matches" : " rows")];
   if (rates) columns.push(first ? "Within " + fields[0] : "Match rate");
@@ -365,7 +365,8 @@ const answer = {
     const missing = r.n - r.groups.reduce((sum, g) => sum + g[1], 0);
     const headers = [s.page.by?.join(", ") || "Group", "Mean", "Median", "Min", "Max", "Rows"];
     return [missing > 0 && soft(count(missing, "blank or nonnumeric value") + " omitted."),
-      table(s, headers, r.groups, ([k, n, ...v]) => [k.map(name).join(", ") || "All", ...v.map(N), N(n)])];
+      table(s, headers, r.groups, ([k, n, ...v]) =>
+        [k.map((key, i) => range(key, s.spec.by[i])).join(", ") || "All", ...v.map(N), N(n)])];
   },
   agree: (s, r) => {
     const k = r.kappa === null ? null : Number(r.kappa.toPrecision(4));
@@ -432,19 +433,16 @@ function proof(s) {
   return el("details", {}, el("summary", {}, title), out);
 }
 function render(s) {
-  const {scope, where, say} = s.page, plain = s.do === "rule" && !where && say.split(": ");
-  const title = plain ? plain[0] : say.replace(/, outside this record$/, "")
-    .replace(/^Show the agent /, "Read ").replace(/^Read [0-9,]+ rows? it asked for by id/, "Read by ID")
-    .replace(/^Count rows by year, in steps of 10$/, "Count rows by decade");
+  const {scope, where, say, value} = s.page;
   return el("li", {className: "step", tabIndex: -1, id: "step-" + s.n},
     el("div", {className: "head"},
-      el("h3", {id: "title-" + s.n}, el("span", {className: "no"}, "Step ", s.n), " ", title),
+      el("h3", {id: "title-" + s.n}, el("span", {className: "no"}, "Step ", s.n), " ", say),
       result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
     (scope || where) && el("div", {className: "test"},
-      scope && condition(scope, total(), total(), scope.parts ? "Scope ·" : "Start where"),
+      scope && condition(scope, total(), total(), "Scope ·"),
       where && condition(where, scope?.n ?? total())),
     s.page.warnings?.map(w => check(w)),
-    plain && !s.page.pick && p(plain.slice(1).join(": ")), answer[s.do]?.(s, s.result),
+    value && p(value), answer[s.do]?.(s, s.result),
     s.stale = el("p", {hidden: true}), proof(s), byline(s));
 }
 
@@ -509,7 +507,7 @@ function entry(key, b) {
   const source = soft(rule ? "Rule saved in " : "Labels last assigned in ", link(s.n));
   if (rule) return [head, s.page.where ? condition(s.page.where) : s.page.pick ?
     [soft("Use the first matching category."), el("ul", {}, s.page.pick.map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
-    p(s.page.say.slice(s.page.say.indexOf(": ") + 2)), source, stale(s)];
+    p(s.page.value || s.page.say), source, stale(s)];
   const values = new Map(), labels = [...b.labels.values()], unseen = [...b.unseen].filter(id => b.labels.has(id));
   for (const [v] of labels) values.set(name(v), (values.get(name(v)) || 0) + 1);
   return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className: "check"}, "No definition supplied")))),

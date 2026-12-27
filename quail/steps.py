@@ -410,6 +410,8 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
             [value, english(e) if (node := outline(e))["parts"] else node["say"]]
             for value, e in zip(spec["rule"][1::2], spec["rule"][2::2], strict=True)
         ]
+    elif do == "rule" and not t._legacy:
+        page["value"] = english(spec["rule"])
     base = t._rows(scope) if scope else range(t._size)
     if scope:
         page["scope"] = measured(t, scope, range(t._size))
@@ -461,7 +463,7 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
             page["passages"] = [passage(t, i, marks) for i in (kept[start:] + kept[:start])[:3]]
         page["near"] = near(t, where, base, marks)
     if by := spec.get("by"):
-        page["by"] = [english(e) for e in by]
+        page["by"] = [english(e) if t._legacy else spoken(e) for e in by]
     return page
 
 
@@ -493,6 +495,9 @@ def measured(t: Table, e: Expr, rows: Iterable[int], node: Any = None) -> dict[s
         if notes:
             result["blank"] = ". ".join(notes)
         if inner[0] == "col" and (rule := t._columns[inner[1]].rule):
+            if not t._legacy:
+                verb = "does not match" if e[0] == "not" else "matches"
+                result["say"] = f"{verb} the rule {say(inner[1])}"
             result["means"] = (
                 measured(t, rule, rows) if is_condition(rule) else {"say": english(rule)}
             )
@@ -622,15 +627,17 @@ def rows_word(n: int) -> str:
     return f"{n:,} row{'' if n == 1 else 's'}"
 
 
-def spoken(e: Expr) -> str:
+def spoken(e: Expr, legacy: bool = False) -> str:
     """A grouping as people say it; the exact form is in the code beside it."""
+    if not legacy and e == ["step", ["col", "year"], 10]:
+        return "decade"
     if e[0] == "step":
         return f"{english(e[1])}, in steps of {e[2]}"
     return ("whether " if e[0] != "col" and is_condition(e) else "") + english(e)
 
 
 def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
-    by = " and ".join(map(spoken, spec.get("by", [])))
+    by = " and ".join(spoken(e, t._legacy) for e in spec.get("by", []))
     split = f" by {by}" if by else ""
     match do:
         case "open":
@@ -655,18 +662,23 @@ def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
             again = f", {result['again']} shown before" if result["again"] else ""
             return f"Show the agent {rows_word(result['asked'])}, {how}{again}{beside}"
         case "terms":
-            return "Find words that set these rows apart"
+            if t._legacy:
+                return "Find words that set these rows apart"
+            return "Find words more common in these rows"
         case "agree":
             a, b = english(spec["a"]), english(spec["b"])
-            return f"Compare [{a}] with [{b}]"
+            return f"Compare [{a}] with [{b}]" if t._legacy else f"Compare {a} with {b}"
         case "rule":
             verb = "Change the rule" if "was" in result else "Save the rule"
-            tail = "" if is_condition(spec["rule"]) else f": {english(spec['rule'])}"
+            tail = (
+                f": {english(spec['rule'])}" if t._legacy and not is_condition(spec["rule"]) else ""
+            )
             return f"{verb} {say(spec['name'])}{tail}"
         case "label":
             return f"Label {rows_word(result['n'])} for {say(spec['name'])}"
         case "values":
-            return f"Export {', '.join(map(english, spec['what']))} to Python, outside this record"
+            tail = ", outside this record" if t._legacy else ""
+            return f"Export {', '.join(map(english, spec['what']))} to Python{tail}"
         case _:
             return "Finding"
 
