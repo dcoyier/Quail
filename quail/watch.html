@@ -425,7 +425,8 @@ function proof(s) {
     }
     out.push(passage(s, q, i));
   }
-  if (s.do === "label" && r.n > passages.length) out.push(soft(N(r.n - passages.length) + " more rows are not on this page."));
+  if (s.other?.length) out.push(el("h4", {}, "Other rows in this step"),
+    table(s, ["Row", "Label"], s.other, ([id, v]) => [id, v === null ? "Label removed" : name(v)]));
   if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {},
     soft(count(m.n, "row") + " failed only test " + (m.fails + 1) + ". " + where.parts[m.fails].say), passage(s, m.passage))));
   if (s.do === "open") out.push(soft("Passages are excerpts from this version of the source file."),
@@ -435,7 +436,8 @@ function proof(s) {
     soft("Quail ranks words of three or more characters found in at least " + N(r.minimum) +
       " selected rows. It uses a pooled two-proportion z-score above 2 as a guide for further reading."));
   if (code) out.push(el("code", {}, code));
-  const rest = passages.length - start, noun = {read: "more row", label: "labelled row"}[s.do] || "example";
+  const rest = s.do === "label" ? r.n : passages.length - start;
+  const noun = {read: "more row", label: "labelled row"}[s.do] || "example";
   const what = [rest > 0 && count(rest, noun), near?.length > 0 && count(near.length, "excluded example")].filter(Boolean);
   const title = passages.some(q => q.moved) ? "See what changed" : what.length ? "Evidence · " + what.join(" and ") :
     s.do === "open" ? "Source details" : "How this was done";
@@ -512,21 +514,42 @@ function stale(s) {                               // a finding is as old as the 
 }
 function entry(key, b) {
   const s = b.last, r = s.result, rule = s.do === "rule";
-  const head = el("summary", {}, el("strong", {}, key), el("small", {}, rule ? count(r.n, "row") + " when saved" : N(b.labels.size) + " of " + count(total(), "row") + " labelled"));
+  const size = rule ? count(r.n, "row") + " when saved" : N(b.labels.size) + " of " + count(total(), "row") + " labelled";
+  const head = el("summary", {}, bold(key), small(size));
   const source = soft(rule ? "Rule saved in " : "Labels last assigned in ", link(s.n));
-  if (rule) return [head, s.page.where ? condition(s.page.where) : s.page.pick ?
-    [soft("Use the first matching category."), el("ul", {}, s.page.pick.map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
-    p(s.page.value || s.page.say), source, stale(s)];
-  const values = new Map(), labels = [...b.labels.values()], unseen = [...b.unseen].filter(id => b.labels.has(id));
-  for (const [v] of labels) values.set(name(v), (values.get(name(v)) || 0) + 1);
-  return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className: "check"}, "No definition supplied")))),
-    source, unseen.length > 0 && check(`The agent labelled ${count(unseen.length, "row")} without first reading them in Quail.`)];
+  if (rule) {
+    const {where, pick, value, say} = s.page;
+    const definition = where ? condition(where) : pick ?
+      [soft("Use the first matching category."), el("ul", {}, pick.map(([v, why]) => el("li", {}, bold(v), " ", why)))] :
+      p(value || say);
+    return [head, definition, source, stale(s)];
+  }
+  const values = new Map();
+  for (const v of b.labels.values()) values.set(name(v), (values.get(name(v)) || 0) + 1);
+  const list = [...values].map(([v, n]) => el("li", {}, bold(v + " (" + N(n) + ")"), " ",
+    b.means[v] || el("span", {className: "check"}, "No definition supplied")));
+  return [head, el("ul", {}, list), source,
+    b.unseen.size > 0 && check(count(b.unseen.size, "row") + " labelled without a prior read in Quail.")];
 }
 function note(s) {
   if (s.do !== "rule" && s.do !== "label") return;
-  const key = s.spec.name, b = book.get(key) || {moved: 0, means: Object.create(null), labels: new Map(), unseen: new Set(), node: $("entries").appendChild(el("details", {className: "entry"}))};
-  for (const [id, v] of Object.entries(s.spec.labels || {})) { b.unseen.delete(id); v[0] === null ? b.labels.delete(id) : b.labels.set(id, v); }
-  if (s.do === "label") s.result.unseen.forEach(id => b.unseen.add(id));
+  const key = s.spec.name, b = book.get(key) || {
+    moved: 0, means: Object.create(null), labels: new Map(), unseen: new Set(),
+    node: $("entries").appendChild(el("details", {className: "entry"}))
+  };
+  if (s.do === "label") {
+    // Only the first 60 labels carry surrounding text. Keep every quotation addressable.
+    const rows = s.page.passages, shown = new Set(rows.map(q => q.id));
+    s.other = [];
+    for (const [id, [label, quote]] of Object.entries(s.spec.labels)) {
+      b.unseen.delete(id);
+      if (label === null) b.labels.delete(id); else b.labels.set(id, label);
+      if (shown.has(id)) continue;
+      if (quote) rows.push({id, label, text: ["", quote, ""], about: "Quoted words only"});
+      else s.other.push([id, label]);
+    }
+    s.result.unseen.forEach(id => b.unseen.add(id));
+  }
   const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
   if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) :
       redefined || s.result.changed > 0 || s.result.total !== b.last.result.total)) b.moved = s.n;
