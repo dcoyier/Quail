@@ -66,7 +66,13 @@ def load(path: Path, text: str | None, legacy: bool) -> tuple[dict[str, Column],
         lines = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise QuailError(f"{path.name} is not UTF-8 text ({error})") from None
-    rows = list(csv.reader(io.StringIO(lines, newline=""), strict=True))
+    reader = csv.reader(io.StringIO(lines, newline=""), strict=True)
+    try:
+        rows = list(reader)
+    except csv.Error as exc:
+        raise QuailError(
+            f"Check the comma-separated CSV near line {reader.line_num}: {exc}"
+        ) from None
     if len(rows) < 2:
         raise QuailError(f"{path.name} has no rows")
     header = rows.pop(0)
@@ -78,6 +84,12 @@ def load(path: Path, text: str | None, legacy: bool) -> tuple[dict[str, Column],
     if text is None:
         choices = [k for k in header if k != "id"]
         text = choices[0] if not legacy and len(choices) == 1 else "text"
+        if not legacy and re.search(r"[;\t|]", text):
+            # A regional export can look like one field containing every column, even emails.
+            raise QuailError(
+                f"{path.name} may use a different separator. Save a comma-separated CSV "
+                "or choose the field explicitly with text="
+            )
     if not legacy and text not in header:
         raise QuailError(
             f"Choose the field to quote with quail.open({path.name!r}, text='...'). "

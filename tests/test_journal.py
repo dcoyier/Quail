@@ -462,6 +462,19 @@ def test_unambiguous_response_excludes_id(source: Path) -> None:
     verify(source)
 
 
+def test_other_delimiters_cannot_silently_expose_extra_fields(source: Path) -> None:
+    for separator in (";", "\t", "|"):
+        source.write_text(
+            f"id{separator}comment{separator}email\na{separator}Late{separator}private\n"
+        )
+        with pytest.raises(quail.QuailError, match="comma-separated"):
+            quail.open(source)
+    source.write_text('id,comment\na,"Missing end quote\n')
+    with pytest.raises(quail.QuailError, match="line 2"):
+        quail.open(source)
+    assert not source.with_suffix(".quail").exists()
+
+
 def test_numeric_looking_responses_are_verbatim(source: Path) -> None:
     source.write_text("id,answer,year\nNA,1.00,2001\n2,NA,NA\n3,0,2002\n")
     with pytest.raises(quail.QuailError, match="text="):

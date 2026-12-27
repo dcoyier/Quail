@@ -6,3 +6,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 dist/
+
+# Local studies include excerpts and labels
+*.quail/
