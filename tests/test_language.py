@@ -1,315 +1,291 @@
+"""Exercise the public language and recover expressions from the words a reader sees."""
+
 import csv
-import operator
+import json
+import random
 import re
-import sqlite3
+import shutil
+import subprocess
+import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
-from quail.contracts import QuailError
-from quail.index import Index
-from quail.language.evaluator import Evaluator
-from quail.language.expressions import Predicate, constructors
-from quail.language.state import State
+import quail
+from quail.expr import english, outline
 
 
 @pytest.fixture
-def analysis(study):
-    with study.dataset("notes").source.open("w", newline="") as stream:
-        csv.writer(stream).writerows(
-            [
-                ["id", "body", "amount", "other"],
-                ["a", "Parking and front-desk", "1", "1"],
-                ["b", "Helpful desk", "2", "02"],
-                ["c", "café PARKED agreed", "", ""],
-                ["d", "", "not-a-number", ""],
-                ["e", "front only", "-1", ""],
-                ["f", "front desk", "", ""],
-                ["g", "agree", "", ""],
-                ["h", "AND literal", "", ""],
-            ]
-        )
-    with Index.build(study.index_path("notes"), study.dataset("notes")) as index:
-        evaluator = Evaluator(State(index.path, index.source, "review", study.limits))
-        field, random = constructors(evaluator.state)
-        evaluator.begin()
-        try:
-            yield evaluator, field, random
-        finally:
-            evaluator.close()
-
-
-def test_construction_is_inert_and_method_pairs_fail_early(analysis):
-    engine, field, _ = analysis
-    statements = []
-    engine.state.connection.set_trace_callback(statements.append)
-    score = field("body").lexical("parking")
-    assert isinstance(score > 0, Predicate)
-    assert statements == []
-    with pytest.raises(QuailError, match="number"):
-        field("body").length().lower()
-    with pytest.raises(QuailError, match="stored"):
-        field("body").lower().lexical("parking")
-    with pytest.raises(QuailError, match="stored"):
-        field("id").semantic("a")
-    with pytest.raises(QuailError, match="Unknown field"):
-        field("missing")
-
-
-def test_retrieve_preserves_the_full_source_column_allowance(analysis):
-    engine, _, _ = analysis
-    engine.state.connection.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, 4)
-    rows = engine.retrieve(limit=2)
-    assert dict(rows[0]) == {
-        "id": "a",
-        "body": "Parking and front-desk",
-        "amount": "1",
-        "other": "1",
-    }
-    assert rows[1]["body"] == "Helpful desk"
-
-
-def test_scalar_failures_remain_diagnosable_at_each_query_boundary(analysis):
-    engine, field, _ = analysis
-    invalid = field("body").sub("Parking", r"\9")
-    for operation in (
-        lambda: engine.values(invalid),
-        lambda: engine.tag(None, "broken", invalid),
-        lambda: engine.retrieve()[0][invalid],
-    ):
-        with pytest.raises(IndexError, match="bad group"):
-            operation()
-        # A handled failure must not leak its exception into the next query.
-        assert engine.count() == 8
-    assert not any(item.name == "broken" for item in engine.fields())
-
-
-def test_absence_numeric_conversion_and_python_identity(analysis):
-    engine, field, _ = analysis
-    amount = field("amount")
-    assert (amount is None) is False
-    assert engine.values(amount.number()) == [1, 2, None, None, -1, None, None, None]
-    assert engine.count(amount != "1") == 3
-    assert engine.count(~(amount == "1")) == 7
-    assert engine.count(amount == None) == 4  # noqa: E711 -- symbolic comparison
-    assert engine.count(amount.length() == 0) == 0
-    assert engine.count(amount == field("other")) == 1
-    assert engine.count(amount.number() == field("other").number()) == 2
-    assert engine.count(amount.isin([None, 1, "not-a-number"])) == 6
-    assert engine.count(amount.isin([])) == 0
-    for value in (True, False, amount):
-        with pytest.raises(QuailError, match="Predicate"):
-            engine.count(value)
-    with pytest.raises(QuailError, match="truth"):
-        bool(amount > 0)
-    with pytest.raises(QuailError, match="iterable"):
-        iter(amount)
-
-
-def test_arithmetic_finite_results_and_reverse_operators(analysis):
-    engine, field, _ = analysis
-    n = field("amount").number()
-    assert engine.values(10 - 2 * n)[:3] == [8, 6, None]
-    assert engine.values(n / 0) == [None] * 8
-    assert engine.values((n * 1e308) * 1e308) == [None] * 8
-    with pytest.raises(QuailError, match="Arithmetic"):
-        field("body") + 1
-
-
-def test_tag_types_grouping_freeze_and_live_entry_mapping(analysis):
-    engine, field, _ = analysis
-    entries = engine.retrieve()
-    literal = [True, 1, 1.0, {"b": 2, "a": [3]}]
-    assert engine.tag([entries[0], entries[0]], "codes", literal) == 1
-    literal.append("changed")
-    saved = field("codes") == [True, 1, 1.0, {"a": [3], "b": 2}]
-    assert engine.count(saved) == 1
-    assert engine.count(by=field("codes")) == Counter(
-        {None: 7, True: 3, ("json", '{"a":[3],"b":2}'): 1}
+def sample(tmp_path):
+    path = tmp_path / "sample.csv"
+    path.write_text(
+        "id,text,year,count,first name,amount,code\n"
+        'a,"Tax, ""CAFÉ""\nand car\tlots",1999,007,Åsa,1.25,007\n'
+        'a,"Anti-tax policy, CAR\nlot, don\'t",2001,7,Lee,-1,7\n'
+        "a~2,taxation and don’t,2011,4,Åsa,0,4\n"
+        "4,stax biotax déjà,2012,bad,,,1\n"
+        "5,,,,Lee,8,\n"
     )
-    read = entries[0]["codes"]
-    read.append("cannot mutate tags by reading")
-    assert len(entries[0]["codes"]) == 4
-    assert engine.tag(entries[1], "codes", []) == 1
-    assert sum(engine.count(by=field("codes")).values()) == 10
-    assert engine.tag(entries[0], "boolean", True) == 1
-    assert engine.count(field("boolean") == 1) == 1
-    assert engine.count(by=[field("boolean"), field("codes")])[(True, True)] == 3
-    assert entries[1]["boolean"] is None
-    assert dict(entries[0])["id"] == "a"
-    with pytest.raises(KeyError):
-        entries[0]["unknown"]
-    with pytest.raises(TypeError):
-        entries[0]["body"] = "rewrite"
-    with pytest.raises(QuailError, match="source"):
-        engine.tag(None, "body", "rewrite")
+    return quail.open(path)
 
 
-def test_compound_operations_and_nested_nulls(analysis):
-    engine, field, _ = analysis
-    entry = engine.retrieve(limit=1)[0]
-    engine.tag(entry, "value", ["Ä BC", None, [1, False]])
-    value = field("value")
-    assert entry[value.text()] == "Ä BC\nnull\n1\nfalse"
-    assert entry[value.length()] == 3
-    assert entry[value.slice(-2)] == [None, [1, False]]
-    assert entry[value.sub("[A-Z]", "x")] == ["Ä xx", None, "1\nfalse"]
-    assert engine.count(value.contains(None)) == 1
-    engine.tag(entry, "value", {"a": 1, "b": None})
-    assert entry[value.length()] == 2
-    assert entry[value.lower()] == '{"a":1,"b":null}'
-    assert engine.count(value.contains("b")) == 1
+def test_csv_and_selection(sample):
+    d = sample
+    assert d.values("count") == ["007", "7", "4", "bad", None]
+    assert d.values("code") == ["007", "7", "4", "1", None]
+    assert d.values("amount") == [1.25, -1, 0, None, 8]
+    assert d.values(d.year.step(10)) == [1990, 2000, 2010, 2010, None]
+    assert d.values(d.amount.step(2)) == [0, -2, 0, None, 8]
+    with d._path.open() as f:
+        text = [r["text"].lower() for r in csv.DictReader(f)]
+    for term, regex in [("*tax*", r"\w*tax\w*"), ("car lot*", r"car\s+lot\w*"), ("tax", "tax")]:
+        hits = [len(re.findall(r"\b" + regex + r"\b", t)) if t else None for t in text]
+        assert d.values(d.text.hits(term)) == hits
+        assert d.values(d.text.has(term)) == list(map(bool, hits))
+    assert d[d.text.has("café", "car lot*")].values("year") == [1999, 2001]
+    assert d[d.text.has("don’t")].values("year") == [2001, 2011]
+    assert d[~d.text.has("tax*")].values("year") == [2012, None]
+    assert d[d.year != 2001].count().n == 4
+    assert d[d["first name"] == "Åsa"].count().n == 2
+    assert d.read(["a", "a~3", "a~2"]).ids == ["a", "a~3", "a~2"]
+    assert "d['count']" in repr(d["count"])
+    scoped = d[d.year >= 2000][d.text.has("tax*")]
+    decades = scoped.count(d.year.step(10))
+    assert dict(decades) == {2000: (1, 1), 2010: (1, 2)}
+    assert decades[2010].share == 0.5
+    assert d.describe("amount", by="first name")["Lee"].mean == 3.5
+    assert scoped[d.year > 2005].count().step["result"]["of"] == 2
+    assert d[d.year < 0][d.text.has("tax")].count().step["result"]["of"] == 0
 
 
-def test_regex_flags_unicode_and_pattern_reuse(analysis):
-    engine, field, _ = analysis
-    body = field("body")
-    assert engine.values(body.search("park[a-z]*", re.I))[:3] == ["Parking", None, "PARKED"]
-    assert engine.values(body.findall("[a-z]+", re.I))[0] == ["Parking", "and", "front", "desk"]
-    assert engine.values(body.upper())[2] == "CAFÉ PARKED AGREED"
-    for flags in (re.A, 1 << 20, -1):
-        with pytest.raises(QuailError, match="flags"):
-            body.search("x", flags)
-    for pattern in (r"(x)\1", "(?=x)"):
-        with pytest.raises(QuailError, match="RE2"):
-            body.search(pattern)
+def test_live_rules_and_reopen(sample):
+    d = sample
+    d.base = d.text.has("café")
+    d.both = d.base & (d.year < 2010)
+    d.topic = {"first": d.both, "other": d.text.has("tax*")}
+    assert d.values("topic") == ["first", "other", "other", None, None]
+    d.base = d.base | d.text.has("car lot")
+    assert d.values("topic") == ["first", "first", "other", None, None]
+    assert d._columns["base"].rule == ["has", ["col", "text"], "café", "car lot"]
+    with pytest.raises(quail.QuailError, match=r"base -> both -> base"):
+        d.base = d.both
+    d.label("vote", {"a": "yes"})
+    d.yes = d.vote == "yes"
+    assert d[d.yes].count().n == 1
+    d.label("vote", {"a~2": "yes"})
+    script = """
+import sys, quail
+d = quail.open(sys.argv[1])
+assert d[d.both].count().n == d[d.yes].count().n == 2
+assert d.values('topic')[:3] == ['first', 'first', 'other']
+d.base = d.text.has("taxation")
+"""
+    subprocess.run([sys.executable, "-c", script, d._path], check=True)
+    assert d[d.both].count().n == 0
+    view = d[d.text.has("tax")]
+    assert view.read(1).ids != view.read(1).ids
+    assert len(set(view.read(10).ids)) == 2
 
 
-@pytest.mark.parametrize(
-    "query,expected",
-    [
-        ("front-desk", 4),
-        ('"front-desk"', 2),
-        ('"front desk"', 2),
-        ("front:desk", 4),
-        ("front_desk", 4),
-        ("cafe", 1),
-        ("park", 2),
-        ("AND", 2),
-        ("agreed", 2),
-    ],
-)
-def test_lexical_tokenization_matches_the_stated_query_language(analysis, query, expected):
-    engine, field, _ = analysis
-    assert engine.count(field("body").lexical(query) > 0) == expected
+def test_sotu(tmp_path):
+    src = Path(__file__).resolve().parents[2] / "bench/data/sotu.csv"
+    if not src.exists():
+        pytest.skip("Local benchmark CSV unavailable")
+    with src.open() as f:
+        rows = list(csv.DictReader(f))
+    d = quail.open(shutil.copy(src, tmp_path))
+    assert len(set(d._ids)) == len(rows)
+    assert d.read(["23087", "23087~2"]).ids == ["23087", "23087~2"]
+    with pytest.raises(quail.QuailError, match="Write 23087"):
+        d[d.id == "23087"]
+    scope = [r for r in rows if int(r["year"]) >= 2000]
+    base = Counter(r["speaker"] for r in scope)
+    hits = Counter(r["speaker"] for r in scope if re.search(r"\btax\w*\b", r["text"], re.I))
+    actual = d[d.year >= 2000][d.text.has("tax*")].count(by="speaker")
+    assert dict(actual) == {k: (hits[k], n) for k, n in base.items()}
+    assert d[~(d.majortopic == 1)].count().n == sum(r["majortopic"] != "1" for r in rows)
 
 
-@pytest.mark.parametrize("query", ['"front', "--:__", '""'])
-def test_wordless_or_unclosed_lexical_queries_fail(analysis, query):
-    engine, field, _ = analysis
-    with pytest.raises(QuailError):
-        engine.count(field("body").lexical(query) > 0)
+def test_errors(sample):
+    for expr, fix in [
+        ("1990 < d.year < 2000", "&"),
+        ("d.text and d.year", "&"),
+        ("'x' in d.text", ".has"),
+        ("d.year in [1, 2]", ".isin"),
+        ("d[d.year == '2001']", "Write 2001"),
+        ("d.text == True", "~condition"),
+        ("d.text.has(['a'])", "*terms"),
+        ("d.text.has('x|y')", ".matches"),
+        ("d.yer", "year"),
+        ("d.year // 10", ".step"),
+        ("d.year % 10", ".step"),
+        ("d.count(d.count)", "['count']"),
+        ("d.text.str", ".has"),
+        ("d.groupby", ".count"),
+        ("d[d.year > 0].text", ".describe"),
+        ("list(d[d.year > 0])", ".values"),
+        ("d.label('kind', 7, 'x', quote='a')", "d.label("),
+        ("d.year.step(0)", "positive"),
+    ]:
+        with pytest.raises(quail.QuailError) as err:
+            eval(expr, {"d": sample})
+        assert fix in str(err.value) and "\n" not in str(err.value)
 
 
-def test_tag_fts_distinguishes_empty_present_and_absent(analysis):
-    engine, field, _ = analysis
-    entries = engine.retrieve()
-    engine.tag(entries[0], "text", "")
-    engine.tag(entries[1], "text", [])
-    engine.tag(entries[2], "text", "parking")
-    scores = engine.values(field("text").lexical("parking"))
-    assert scores[:2] == [0, 0]
-    assert scores[2] > 0
-    assert scores[3:] == [None] * 5
-    assert engine.values(field("body").lexical("not-present"))[3] is None
+# Hide quoted text and bracketed subexpressions first. The parser never sees expr metadata.
+def parse(text):
+    refs = {}
+
+    def save(value):
+        key = f"@{len(refs)}"
+        refs[key] = value
+        return key
+
+    def literal(m):
+        s = m[0]
+        x = json.loads('"' + s[1:-1].replace("\\" + s[-1], s[-1]) + '"')
+        return save(["col", x] if s.startswith("‘") else x)
+
+    def atom(s):
+        if s.startswith("@"):
+            return refs[s]
+        return ["col", s] if s.isidentifier() else json.loads(s)
+
+    def clause(s):
+        if s.endswith("; otherwise blank"):
+            cases = s.split("; otherwise ")[:-1]
+            return ["pick", *(clause(p) for case in cases for p in case.split(" if "))]
+        if s.startswith("this is not true: "):
+            return ["not", atom(s.split(": ")[1])]
+        if s.startswith(("all of:", "at least one of:", "none of:", "at least one is not true:")):
+            head, rest = s.split(": ", 1)
+            op = "and" if head in ("all of", "at least one is not true") else "or"
+            value = [op, *map(clause, rest.split("; "))]
+            return ["not", value] if head in ("none of", "at least one is not true") else value
+        if s.startswith("the number of times "):
+            return ["hits", *clause(s.removeprefix("the number of times "))[1:]]
+        if s.startswith("the number of words in "):
+            return ["words", atom(s.split()[-1])]
+        if s.startswith("the first match of the pattern "):
+            return ["find", atom(s.split()[-1]), atom(s.split()[-3])]
+        key, _, tail = s.partition(" ")
+        x = atom(key.removesuffix(","))
+        if tail in ("", "is true"):
+            return x
+        if tail.startswith("is not "):
+            return ["not", clause(s.replace("is not ", "is ", 1))]
+        if tail == "is blank":
+            return ["blank", x]
+        if tail.startswith("is one of: "):
+            return ["isin", x, *map(atom, tail.split(": ")[1].split(", "))]
+        if tail.startswith("trimmed"):
+            return ["lower", x]
+        if tail.startswith("rounded"):
+            return ["step", x, int(tail.split()[-1])]
+        if tail.startswith(("has ", "does not have ")):
+            terms = []
+            for part in tail.split(": ")[-1].split("; "):
+                term = atom(part.split()[-1])
+                if "ending with" in part or "containing" in part:
+                    term = "*" + term
+                if "starting with" in part or "containing" in part:
+                    term += "*"
+                terms.append(term)
+            value = ["has", x, *terms]
+            return ["not", value] if tail.startswith(("does not", "has none")) else value
+        if tail.startswith(("matches ", "does not match ")):
+            value = ["matches", x, atom(tail.split()[-1])]
+            return ["not", value] if tail.startswith("does not") else value
+        operator, _, rhs = tail.rpartition(" ")
+        ops = {
+            "is": "eq",
+            "is at least": "ge",
+            "is at most": "le",
+            "is more than": "gt",
+            "is less than": "lt",
+            "plus": "add",
+            "minus": "sub",
+            "times": "mul",
+            "divided by": "div",
+        }
+        return [ops[operator], x, atom(rhs)]
+
+    text = re.sub(r"“(?:\\.|[^\\”])*”|‘(?:\\.|[^\\’])*’", literal, text)
+    text = re.sub(r" \((?:space at [a-z ]+|any case|\* is any further letters)\)", "", text)
+    while "(" in text:
+        text, n = re.subn(r"\(([^()]*)\)", lambda m: save(clause(m[1])), text)
+        assert n, text
+    return clause(text)
 
 
-def test_search_reuse_invalidation_and_failed_cell_rollback(analysis):
-    engine, field, _ = analysis
-    engine.tag(None, "derived", field("body").lower())
-    source = field("body").lexical("parking")
-    derived = field("derived").lexical("parking")
-    source_values = engine.values(source)
-    derived_values = engine.values(derived)
-    entry = engine.retrieve(rank=derived, limit=1)[0]
-    frozen_score = entry.score
-    source_table = engine.searches.cache[source._node].table
-    engine.commit()
-    engine.begin()
-    engine.tag(entry, "derived", "changed")
-    assert entry[derived] == 0
-    assert entry.score == frozen_score
-    engine.tag(entry, "temporary", True)
-    temporary = field("temporary")
-    engine.rollback()
-    engine.begin()
-    assert engine.values(source) == source_values
-    assert engine.searches.cache[source._node].table == source_table
-    assert engine.values(derived) == derived_values
-    assert entry["derived"] != "changed"
-    with pytest.raises(QuailError, match="Unknown field"):
-        engine.values(temporary)
+def parse_outline(node):
+    head = node["say"]
+    if not node["parts"]:
+        return parse(head)
+    parts = list(map(parse_outline, node["parts"]))
+    if head == "this is not true":
+        return ["not", *parts]
+    op = "and" if head in ("all of these are true", "at least one of these is not true") else "or"
+    value = [op, *parts]
+    return ["not", value] if "not" in head or "none" in head else value
 
 
-def test_tag_call_resolves_all_computed_values_before_writes(analysis):
-    engine, field, _ = analysis
-    engine.tag(None, "n", 0)
-    engine.tag(field("n") < 1, "n", field("n").number() + 1)
-    assert engine.values(field("n")) == [1] * 8
-    engine.tag(None, "n", None)
-    assert "n" not in {item.name for item in engine.fields()}
-    delta = engine.commit()
-    assert len(delta["n"]) == 8 and all(value is None for value in delta["n"].values())
-
-
-def test_default_order_rank_none_last_and_retrieve_limits(analysis, capsys):
-    engine, field, random = analysis
-    assert [entry.id for entry in engine.retrieve(rank=-field("amount").number())] == [
-        "e",
-        "a",
-        "b",
-        "c",
-        "d",
-        "f",
-        "g",
-        "h",
+def test_english_is_reversible():
+    rng = random.Random(4)
+    choice = rng.choice
+    literals = [
+        "text",
+        "matches",
+        "true",
+        "false",
+        "a\u2028b",
+        "blank",
+        "5",
+        "a’\nb",
+        r"c\”",
+        "x) if (; otherwise blank",
+        " x\t y ",
+        "élève",
+        "a” or “b",
+        "car  lot*",
+        "*car",
+        "c*r",
+        "*car*",
+        "tax*",
     ]
-    assert len(engine.retrieve(limit=10000)) == 8
-    assert "clamped" in capsys.readouterr().out
-    assert engine.values(field("id"), limit=10000) == list("abcdefgh")
-    for value in (True, -1, 1.5):
-        with pytest.raises(QuailError, match="integer"):
-            engine.retrieve(limit=value)
-    for seed in (None, 1, 1.5, "seed", b"seed", bytearray(b"seed")):
-        recipe = random(seed)
-        first = engine.values(recipe)
-        assert all(0 <= item < 1 for item in first)
-        assert engine.values(recipe) == first
-        if seed is not None:
-            assert engine.values(random(seed)) == first
 
+    def tree(depth, condition):
+        if not depth or rng.random() < 0.15:
+            return ["col", choice(literals)]
 
-def test_display_and_annotation_loops_do_not_rebuild_per_cell_state(analysis):
-    engine, field, _ = analysis
-    entries = engine.retrieve()
-    statements = []
-    engine.state.connection.set_trace_callback(statements.append)
-    for entry in entries:
-        repr(entry)
-        dict(entry)
-    assert not statements
-    for entry in entries:
-        engine.tag(entry, "coded", True)
-    assert not any("CREATE " in statement.upper() for statement in statements)
-    assert not any("GROUP BY" in statement.upper() for statement in statements)
-    assert engine.count(field("coded") == True) == 8  # noqa: E712 -- symbolic comparison
+        def child(cond=False):
+            return tree(depth - 1, cond)
 
+        if condition:
+            op = choice("and or not has matches eq lt gt ge le isin blank".split())
+            if op in ("and", "or", "not"):
+                return [op, child(True)] if op == "not" else [op, child(True), child(True)]
+            if op in ("has", "isin"):
+                return [op, child(), *rng.sample(literals, rng.randint(1, 3))]
+            if op == "blank":
+                return [op, child()]
+            if op == "matches":
+                return [op, child(), choice(literals)]
+            return [
+                op,
+                child(choice([True, False])),
+                choice([child(True), choice(literals), 5, -2.5]),
+            ]
+        op = choice("hits lower words find step add sub mul div pick".split())
+        if op == "pick":
+            return [op, choice(literals), child(True), choice(literals), child(True)]
+        if op in ("lower", "words"):
+            return [op, child()]
+        rhs = choice(literals) if op in ("find", "hits") else 10 if op == "step" else child()
+        return [op, child(), rhs]
 
-def test_source_scores_do_not_depend_on_candidate_filter(analysis):
-    engine, field, _ = analysis
-    score = field("body").lexical("parking")
-    full = engine.values(score)
-    one = engine.retrieve(where=field("id") == "a", rank=score)[0]
-    assert one.score == full[0]
-    assert one[score] == full[0]
-    assert engine.values(field("body").lexical("parking")) == full
-    assert len(engine.searches.cache) == 1
-
-
-def test_symbolic_predicates_reject_chained_truth_tests(analysis):
-    _, field, _ = analysis
-    for operation in (bool, operator.not_):
-        with pytest.raises(QuailError):
-            operation(field("amount") > 0)
-    with pytest.raises(QuailError):
-        _ = 0 < field("amount").number() < 3
+    for _ in range(5000):
+        e = tree(4, True)
+        assert parse(english(e)) == e
+        assert parse_outline(outline(e)) == e

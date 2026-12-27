@@ -1,0 +1,269 @@
+"""The recorded evidence, agent brief and fresh-process replay must tell the same story."""
+
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import quail
+from quail.journal import Journal
+from quail.steps import history, passage
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> Path:
+    path = tmp_path / "notes.csv"
+    path.write_text(
+        "id,text,year,party,topic\n"
+        "a,Climate climate change,2024,A,yes\n"
+        "b,Climate policy,2024,B,\n"
+        "c,Bioclimate research,2024,A,no\n"
+        "d,New taxes,2020,A,yes\n"
+        "e,Tax relief,2020,A,\n"
+        "f,Climate,2024,A,no\n"
+    )
+    return path
+
+
+def verify(path: Path, ok: bool = True) -> str:
+    p = subprocess.run(
+        [sys.executable, "-m", "quail", "verify", str(path)],
+        text=True,
+        capture_output=True,
+    )
+    assert (p.returncode == 0) == ok, p.stdout + p.stderr
+    assert "Traceback" not in p.stderr
+    return p.stdout + p.stderr
+
+
+def test_evidence(source: Path) -> None:
+    d = quail.open(source)
+    c = d.text.has("clim*") & (d.party == "A")
+    r = d[c].count()
+    p = r.step["page"]
+    assert p["where"]["n"] == r.n == 2
+    assert [(x["n"], x["left"]) for x in p["where"]["parts"]] == [(3, 3), (5, 2)]
+    assert p["found"] == [["climate", 3]]
+    assert "uses:" in str(r) and "uses:" not in str(d[c].count())
+    assert [(x["fails"], x["n"], x["passage"]["id"]) for x in p["near"]] == [
+        (0, 3, "c"),
+        (1, 1, "b"),
+    ]
+    assert d[c & d.text.has("climate")].count().step["page"]["found"] == [["climate", 3]]
+    empty = d[d.year < 1900][c].count().step["page"]
+    assert empty["where"]["n"] == 0 and not empty["near"] and not empty["passages"]
+    assert not d[d.party.has("A")].count().step["page"]["found"]
+    r = d[(d.topic != "yes") & (d.topic != "no")].count()
+    assert str(r).count("2 rows have no topic") == 1
+    assert "this line is false" in str(d[~((d.topic == "yes") | (d.year < 2000))].count())
+    d.kind = {"one": d.year == 2024}
+    assert "2 rows have no kind" in str(d[d.kind != "one"].count())
+    assert "0 differ" in verify(source)
+
+
+def test_hostile_text(source: Path) -> None:
+    text = '“yes”\nnext </script>\u2028"a"'
+    with source.open("w", newline="") as f:
+        csv.writer(f).writerows(
+            [("id", "text"), ("a", text), ("b", "y" * 150000 + "abcde"), ("c", "")]
+        )
+    d = quail.open(source)
+    d.label("tone", {"a": ("ok", '"yes" next')})
+    assert "".join(d.read(["a"]).step["page"]["passages"][0]["text"]) == text
+    assert d[d.text.matches("x*")].count().n == 2
+    assert d[d.text.matches("x*")].count().step["page"]["found"] == [
+        ["(empty match)", len(text) + 150006],
+        ["x", 1],
+    ]
+    marks = [re.compile("abc"), re.compile("bcde")]
+    p = passage(d, 1, marks)
+    assert "".join(p["text"][1::2]) == "abcde"
+    assert len("".join(p["text"])) < 610
+    assert len(passage(d, 1, [re.compile(".+")])["text"][1]) == 600
+    assert passage(d, 2, [re.compile("blank")])["text"] == ["(blank)"]
+    raw = d._journal.path.read_text()
+    assert "</script>" not in raw and "\u2028" not in raw
+    assert (
+        list(Journal(d._journal.folder).new())[1]["page"]["passages"][0]["text"][1] == "“yes”\nnext"
+    )
+    verify(source)
+
+
+def test_denominators_and_findings(source: Path) -> None:
+    d = quail.open(source)
+    c = d.text.has("clim*")
+    one = d[c].count(by="party")
+    assert "A 2 | 66.7% | 40.0% of 5" in str(one)
+    assert "share of" not in str(d.count(by="party"))
+    two = d[c].count(by=["year", "party"])
+    assert "2024 | 2/3 66.7% | 1/1 100.0%\nnone in 1 more: 2020" in str(two)
+    assert two.step["result"]["share_of"] == "group"
+    labeled = d[~d.topic.blank()]
+    share = labeled.count(by=["party", "topic"])
+    assert share.step["result"]["share_of"] == "first"
+    assert share["A", "yes"] == (2, 4)
+    only = labeled.count(by="topic")
+    assert only.step["result"]["share_of"] == "all" and "rate in" not in str(only)
+    d.finding("4 hits, 66.7% of matches, 40% within A, not 4% [#2]")
+    assert d._results[d._journal.last]["loose"] == ["4%"]
+    verify(source)
+
+
+def test_handoff(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QUAIL_AGENT", "coder-a")
+    a = quail.open(source)
+    a.green = a.text.has("climate")
+    a.read(["a", "b"])
+    a.label("tone_a", {"a": "secret", "b": "secret", "c": "neutral"})
+    monkeypatch.setenv("QUAIL_AGENT", "coder-b")
+    b = quail.open(source)
+    assert "3 rows labelled by coder-a" in str(b)
+    assert "secret" not in str(b) and "climate" in str(b)
+    b.label("tone_b", {"a": "secret", "b": "neutral"})
+    assert b._results[5]["unseen"] == ["a", "b"]
+    assert "2 shown before" in str(a.read(6))
+    assert "shown before" not in str(b.read(6))
+    r = b.agree("tone_a", "tone_b")
+    assert "tone_a | tone_b" in str(r) and "1 omitted" in str(r)
+    assert "50.0%" in str(r)
+    b.finding("50% agreement [#8]")
+    assert b._results[9]["loose"] == [] and "#9 50% agreement" in str(a)
+    assert "#9 [coder-b] 50% agreement" in history(b, 2)
+    assert b.agree("tone_b", "tone_b").n == 2
+    b.label("third", {"d": "x"})
+    assert b.agree("third", "tone_b").n == 0
+    b.green = b.text.has("tax*")
+    assert a[a.green].count().n == 2
+    verify(source)
+
+
+def test_replay_and_recovery(source: Path) -> None:
+    d = quail.open(source)
+    r = d[d.text.has("tax*")].count()
+    log = d._journal.path
+    with log.open("ab") as stream:
+        stream.write(b"quail(" + b"x" * 100000)
+    assert "incomplete" in verify(source, False)
+    d.read(2)
+    original = log.read_text()
+    verify(source)
+    for old, new in [
+        ('n":2,"of":6', 'n":3,"of":6'),
+        (r.step["result"]["rows"], "wrong"),
+        ("Count rows", "Invented"),
+    ]:
+        assert old in original
+        log.write_text(original.replace(old, new, 1))
+        assert "differs" in verify(source, False)
+    lines = original.splitlines()
+    step = json.loads(lines[-1][6:-2])
+    step["spec"]["rows"].reverse()
+    lines[-1] = f"quail({json.dumps(step)});"
+    log.write_text("\n".join(lines) + "\n")
+    assert "differs" in verify(source, False)
+    log.write_text(original)
+    source.write_text(source.read_text().replace("relief", "credit"))
+    assert "changed" in verify(source, False)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Journal uses POSIX writer locks")
+def test_writers(source: Path) -> None:
+    d = quail.open(source)
+    watcher = Journal(d._journal.folder)
+    assert len(list(watcher.new())) == 1
+    cmd = [
+        sys.executable,
+        "-c",
+        "import quail,sys; d=quail.open(sys.argv[1]); d.read(2); "
+        "[d.count(by='year') for _ in range(8)]",
+        str(source),
+    ]
+    writers = [subprocess.Popen(cmd) for _ in range(3)]
+    assert [p.wait(timeout=20) for p in writers] == [0, 0, 0]
+    steps = list(watcher.new())
+    assert [s["n"] for s in steps] == list(range(2, 29))
+    assert len({i for s in steps for i in s["result"].get("ids", [])}) == 6
+    assert not list(watcher.new())
+    verify(source)
+
+
+def test_word_shares(source: Path) -> None:
+    with source.open("w", newline="") as f:
+        csv.writer(f).writerows(
+            [
+                ("id", "text", "party"),
+                ("a", "Climate’s climate", "A"),
+                ("b", "pro-climate", "A"),
+                ("c", "Climate's", "A"),
+                ("d", "taxes", "B"),
+                ("e", "taxes", "B"),
+                ("f", "taxes", "B"),
+            ]
+        )
+    d = quail.open(source)
+    terms = d[d.party == "A"].terms(1)
+    assert terms.step["result"]["words"] == [["climate", 3, 0]]
+    assert "climate 100.0%/0.0%" in str(terms)
+    assert "No comparison" in str(d.terms())
+    assert "mean, median" in str(d.describe(d.text.words()))
+    d.finding("100% versus 0% [#2]")
+    assert not d._results[5]["loose"]
+    verify(source)
+
+
+def test_rule_changes_and_membership(source: Path) -> None:
+    d = quail.open(source)
+    d.tax = d.text.has("tax*")
+    d.tax = d.text.has("climate")
+    record = list(Journal(d._journal.folder).new())[-1]
+    moved = record["page"]["passages"]
+    assert {p["id"] for p in moved if p["moved"] == "out"} == {"d", "e"}
+    assert len([p for p in moved if p["moved"] == "in"]) == 2
+    d.label("side", {"a": "yes", "b": "no"})
+    before = d.count(by="side").step["result"]
+    d.label("side", {"a": "no", "b": "yes"})
+    after = d.count(by="side").step["result"]
+    assert before["groups"] == after["groups"] and before["rows"] != after["rows"]
+    verify(source)
+
+
+def test_labels_are_shares_even_when_some_rows_have_none(source: Path) -> None:
+    d = quail.open(source)
+    d.label("tone", {"a": "calm", "b": "cross"}, means={"calm": "measured wording"})
+    assert d._results[d._journal.last]["undefined"] == ["cross"]
+    table = d[d.text.has("clim*")].count(by=["party", "tone"])
+    assert table.step["result"]["share_of"] == "first"
+    assert all(n == 0 or of >= n for _, (n, of) in table.items())
+    verify(source)
+
+
+def test_reading_in_context(source: Path) -> None:
+    d = quail.open(source)
+    middle = d.read(["b"], around=1)
+    assert middle.ids == ["a", "b", "c"]
+    assert "1 of" in str(middle) and "1 either side" in str(middle)
+    d[d.text.has("clim*")].read(1, around=2)
+    verify(source)
+
+
+def test_title(source: Path) -> None:
+    d = quail.open(source, title="Who's worried?")
+    quail.open(source, title="Another")
+    quail.open(source)
+    (step,) = Journal(d._journal.folder).new()
+    assert step["spec"]["title"] == "Who's worried?"
+    assert step["page"]["code"] == """d = quail.open('notes.csv', title="Who's worried?")"""
+    assert "0 differ" in verify(source)
+
+
+def test_untitled_study_is_unchanged(source: Path) -> None:
+    d = quail.open(source)
+    (step,) = Journal(d._journal.folder).new()
+    assert set(step["spec"]) == {"file", "hash"}
+    assert step["page"]["code"] == "d = quail.open('notes.csv')"
+    verify(source)

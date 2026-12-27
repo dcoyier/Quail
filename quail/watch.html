@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- journal.js is a program. This policy lets it run but gives it nowhere to send anything. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Quail</title>
+<style>
+:root{color-scheme:light dark;--u:.5rem;--text:.9375rem;--small:.8125rem;
+  --bg:#fff;--fg:#1c2024;--soft:#646a70;--line:#dfe2e5;--link:#0b68a8;--match:#fdf0b0;--check:#8a5700}
+@media (prefers-color-scheme:dark){:root{--bg:#121314;--fg:#e8e9ea;--soft:#9ba1a6;--line:#34383c;--link:#79b8e8;--match:#574a17;--check:#e3ad4f}}
+*{box-sizing:border-box;margin:0;padding:0;font:inherit}
+html{overflow-anchor:none;scroll-padding-top:4rem}
+[hidden]{display:none!important}
+body{max-width:46rem;margin:0 auto;padding:2.5rem 0;background:var(--bg);color:var(--fg);font:400 var(--text)/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,h4,b,strong{font-weight:600}
+h4,.soft,.more,.check,b,figcaption,small,thead,.step summary{font-size:var(--small)}
+.soft,.same,figcaption,small,thead,.no,.result{color:var(--soft)}
+.check{color:var(--check);font-weight:400}
+mark{background:var(--match);color:inherit}
+ol,ul{list-style:none}
+a,button{color:var(--link);text-decoration:none;background:none;border:0;cursor:pointer}
+a:hover,button:hover{text-decoration:underline}
+summary{cursor:pointer;width:fit-content}
+:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+.vh:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Three distances: cells, blocks inside a cell, lines inside a block. */
+:root{--cells:calc(var(--u)*3.5);--blocks:calc(var(--u)*1.75);--lines:calc(var(--u)*.5)}
+h1{font-size:1.65rem;letter-spacing:-.035em;line-height:1.25;margin-bottom:.4rem}
+h2{font-size:1.1rem;letter-spacing:-.02em;margin-bottom:.45rem}
+nav{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:1.5rem;background:var(--bg);border-bottom:1px solid var(--line);margin-top:.55rem;font-size:.875rem}
+nav a,nav button{padding:.72rem 0;font-weight:500}
+nav a{color:inherit}
+nav a:hover,nav a:focus-visible{color:var(--link)}
+#findings a{white-space:nowrap;font-size:var(--small);font-weight:500}
+#findings li{text-wrap:pretty}
+#findings a,.entry a,.check a{text-decoration:underline;text-underline-offset:3px}
+.step details>summary,.more{color:var(--link);min-height:1.55rem}
+.entry ul:not(.all,.any) li{display:grid;grid-template-columns:minmax(6rem,25%) 1fr;gap:0 .5rem}
+@media(max-width:36rem){.entry ul:not(.all,.any) li{display:block}}
+#pause{margin-left:auto}
+section,main{margin-top:1.65rem}
+#findings{list-style:disc;padding-left:1.2rem}
+#findings li{padding-left:.25rem}
+#findings li+li{margin-top:.55rem}
+.step>*+*,details[open]>*+*{margin-top:var(--blocks)}
+li+li,.step>.soft+ul{margin-top:var(--lines)}
+.step+.step{margin-top:1rem}
+.entry{border-bottom:1px solid var(--line);padding:.5rem 0}
+.entry summary{display:grid;grid-template-columns:1fr auto;gap:.5rem;width:100%}
+.entry summary small{color:var(--soft)}
+.entry[open]{padding-bottom:1rem}
+.entry[open]>*+*{margin-top:.5rem;margin-left:1rem}
+.entry li strong{display:inline-block;min-width:6rem}
+:target:is(.step,.entry){border-color:var(--link)}
+#findings li:target::marker{color:var(--link)}
+@media(prefers-reduced-motion:no-preference){.new{animation:arrive .6s ease-out}@keyframes arrive{from{background:color-mix(in srgb,var(--link) 10%,var(--bg))}}}
+.step>.head+*{margin-top:var(--u)}
+.step>.check+.check{margin-top:0}
+.step{position:relative;padding:1rem 1.25rem;border:1px solid var(--line);border-radius:8px;scroll-margin-top:var(--cells)}
+.no{font-size:var(--small);font-weight:400;margin-right:.55rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1rem;justify-content:space-between}
+.head h3{flex:1 1 auto}
+.result{font-size:var(--small)}
+.result,.number,.bars small,td{font-variant-numeric:tabular-nums}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 5rem 10.5rem;gap:0 calc(var(--u)*2.5)}
+.number,.bars small,td,th{text-align:right}
+.bars small{line-height:1.85}
+.number{white-space:nowrap}
+.bars{display:grid;grid-template-columns:fit-content(14rem) 1fr auto auto;gap:var(--lines) calc(var(--u)*2.5)}
+.bars li{display:grid;grid-template-columns:subgrid;grid-column:1/-1;margin:0}
+.bars .why{grid-column:1/-1;margin-bottom:var(--u)}
+.bars li:last-child .why{margin:0}
+.track,.bar{height:.375rem;margin-top:.6em}
+.track{background:var(--line)}
+.bar{height:.25rem;margin-top:.67em}
+.track i,.bar i{display:block;height:100%;min-width:1px;background:var(--soft)}
+.all,.any{margin-top:var(--lines);padding-left:1rem}
+table{border-collapse:collapse;width:100%}
+th{font-weight:400}
+th:first-child{text-align:left}
+summary{position:relative;list-style:none;color:var(--link);padding-left:1rem}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";position:absolute;left:.1rem;top:.56em;width:.38rem;height:.38rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+[open]>summary::before{transform:rotate(45deg);top:.43em}
+summary:hover{text-decoration:underline}
+.table{overflow-x:auto}
+td,th{padding-left:.65rem;white-space:nowrap}
+td:first-child,th:first-child{padding:0}
+#jump{position:fixed;bottom:var(--cells);left:50%;transform:translateX(-50%);padding:var(--u) calc(var(--u)*2);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+@media (max-width:54rem){
+  body{padding:calc(var(--u)*3) calc(var(--u)*2)}
+  nav{gap:clamp(.55rem,3vw,1rem);font-size:var(--small)}
+  .step{padding:calc(var(--u)*1.5) calc(var(--u)*2)}
+  .entry li strong{display:block}
+  .entry li+li{margin-top:.55rem}
+  .line{grid-template-columns:minmax(0,1fr) 10.5rem}
+  .line>:first-child{grid-column:1/-1}
+  .bars{grid-template-columns:fit-content(8rem) 1fr auto auto;column-gap:var(--u)}
+}
+</style>
+</head>
+<body>
+<a class="vh" href="#steps">Skip to the steps</a>
+<header id="study"><h1 id="title">Waiting for the study</h1>
+<p class="soft" id="state">Saved steps will appear here automatically.</p></header>
+<nav aria-label="Study"><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
+<section id="found" hidden><h2>Findings</h2><ul id="findings"></ul></section>
+<section id="book" hidden><h2>Codebook</h2><div id="entries"></div></section>
+<main id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></main>
+<button id="jump" hidden></button>
+<p class="vh" role="status" id="live"></p>
+<noscript>This page needs JavaScript to read journal.js, which is plain text and can also be opened directly.</noscript>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
+const N = x => typeof x === "number" ? format.format(x) : String(x), pct = (n, of) => of ? (100 * n / of).toFixed(1) + "%" : "–";
+const count = (n, word) => `${N(n)} ${word}${n === 1 ? "" : "s"}`, name = v => v === null ? "(blank)" : String(v);
+let batch = [], steps = [], run = null, book = new Map(), unread = 0, misses = 0, paused = false, busy = false, timer;
+window.quail = s => { batch.push(s); };           // called once per line of journal.js
+
+function el(tag, props, ...kids) {                // strings become text, never markup
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) k in node ? node[k] = v : node.setAttribute(k, v);
+  node.append(...kids.flat(6).filter(k => k != null && k !== false)); return node;
+}
+const p = (...kids) => el("p", {}, ...kids), soft = (...kids) => el("p", {className: "soft"}, ...kids);
+const link = (n, text) => el("a", {href: "#step-" + n}, text || "step " + n);
+
+const check = (...kids) => el("p", {className: "check"}, ...kids);
+function mark(kind, share) {
+  const fill = el("i"); fill.style.width = 100 * share + "%";
+  return el("span", {className: kind, ariaHidden: "true"}, share > 0 && fill);
+}
+const track = (n, from) => mark("track", from ? n / from : 0);
+const line = (text, drawn, number, note) => el("div", {className: "line"}, el("span", {}, text), drawn, el("span", {className: "number"}, number, " ", el("small", {}, note)));
+
+// A condition, drawn beside the instruction it came from. In a chain of "all", each test starts from what the last one left.
+const HEADS = {"all of these are true": "Match all", "at least one of these is true": "Match any", "at least one of these is not true": "Exclude rows matching all", "none of these is true": "Match none", "this is not true": "Exclude"};
+// Join the original descriptions only when the separators are unambiguous.
+function concise(text, expr) {
+  if (expr?.[0] !== "has" || expr[1][0] !== "col" || expr.length > 5 || expr.some(x => typeof x === "string" && x.includes(";"))) return text;
+  const prefix = expr[1][1] + " has at least one of: ";
+  return text.startsWith(prefix) ? expr[1][1] + " contains " + text.slice(prefix.length).replaceAll("; ", " or ") : text;
+}
+const ruleAt = (key, n) => steps.slice(0, n).findLast(s => s.do === "rule" && s.spec.name === key)?.spec.rule;
+function test(c, e, base, from = base, counted = true, lead) {
+  const not = e?.[0] === "not", inner = not ? e[1] : e, chain = ["and", "or"].includes(inner?.[0]);
+  const text = c.parts ? el("b", {}, HEADS[c.say] || c.say) : concise(c.say, e);
+  let at = base;
+  // Tests inside a group are counted against the whole start, so they are drawn only when the group itself starts there.
+  const n = c.left ?? c.n, kids = c.parts?.map((q, i) => { const li = el("li", {}, test(q, chain ? inner[i + 1] : inner, base, at, counted && from === base)); at = q.left ?? base; return li; });
+  return [counted ? line([lead && [el("b", {}, lead), " "], text], track(n, from), N(n), "of " + N(from)) : el("p", {}, lead && [el("b", {}, lead), " "], text),
+    kids && el("ul", {className: inner?.[0] === "or" ? "any" : "all", role: "list"}, kids)];
+}
+function condition(c, e, base, counted = true) {  // the total, and the count of a single test, are already in the headline
+  const [own, kids] = [test(c, e, base, base, counted && !!c.parts)].flat(); return kids ? [el("p", {}, el("b", {}, HEADS[c.say] || c.say)), kids] : own;
+}
+const tests = s => s.page.pick.map(([v, why], i) => [name(v), concise(why, s.spec.rule[2 * i + 2])]);
+function details(c, e, base, n) {                 // what blanks did, and what a saved rule stands for
+  const inner = e?.[0] === "not" ? e[1] : e, key = c.means && inner[1], kids = ["and", "or"].includes(inner?.[0]) ? inner.slice(1) : [inner];
+  return [c.blank && soft(`${c.say} (${c.blank})`), key && [el("h4", {}, "Definition of “" + key + "”"), el("div", {}, condition(c.means, ruleAt(key, n), base))], ...(c.parts || []).map((q, i) => details(q, kids[i], base, n))].flat(4);
+}
+function passage(q, ...notes) {                   // every second piece of the text is a match
+  return el("figure", {}, el("blockquote", {}, q.text.map((t, i) => i % 2 ? el("mark", {}, t) : t)), el("figcaption", {}, `${q.id}${q.about ? " · " + q.about : ""}`), ...notes);
+}
+
+// Lists: at most 8 rows, the largest ones, in their own order. The rest are one press away.
+function short(list, size, draw, box) {
+  const largest = [...list].sort((a, b) => size(b) - size(a)).slice(0, list.length === 9 ? 9 : 8), some = list.filter(g => largest.includes(g) && size(g) > 0), rest = list.length - some.length;
+  box.append(...some.map(g => draw(g, some)));
+  const label = `Show ${rest} more${list.some(g => size(g) > 0 && !some.includes(g)) ? "" : " with zero matches"}`;
+  const more = el("button", {className: "more", ariaExpanded: "false"}, label);
+  more.onclick = () => {
+    const expand = more.ariaExpanded !== "true", shown = expand ? list : some;
+    box.replaceChildren(...shown.map(g => draw(g, shown)));
+    more.ariaExpanded = String(expand); more.textContent = expand ? "Show fewer" : label;
+  };
+  return [box, rest > 0 && more];
+}
+function bars(list, draw, size = g => g[1]) {    // draw gives a name, a count, its total, a grey note and, for a rule, its test
+  const share = g => { const [, n, of] = draw(g); return of ? n / of : 0; };
+  return short(list, size, (g, shown) => { const [text, n, of, small, why] = draw(g);
+    return el("li", {}, el("span", {}, text), mark("bar", share(g) / (Math.max(...shown.map(share)) || 1)), el("span", {className: "number"}, pct(n, of)), el("small", {}, small), why && el("p", {className: "soft why"}, why));
+  }, el("ul", {className: "bars", role: "list"}));
+}
+function groups(s, whole) {
+  const by = s.spec.by || [], range = (k, e) => e?.[0] === "step" && Number.isInteger(k) && Number.isInteger(e[2]) && e[2] > 1 ? `${k} to ${k + e[2] - 1}` : name(k);
+  return [whole && soft("Share of " + whole), bars(s.result.groups, ([k, n, of]) => [k.map((v, i) => range(v, by[i])).join(", "), n, of, whole ? `${N(n)} of ${N(of)}` : N(n)])];
+}
+
+const cited = s => s.spec.text.split(/\[?#(\d+)\]?/).map((t, i) => i % 2 ? link(Number(t), "Step " + Number(t)) : t);
+const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
+const change = r => "was" in r ? ` (was ${N(r.was)})` : "", of = r => r.n === r.of ? count(r.n, "row") : `${N(r.n)} of ${N(r.of)}`;
+const result = {                                  // the few words to the right of the headline
+  open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"), read: r => `${N(r.asked)} of ${N(r.n)}`, terms: r => count(r.n, "row"),
+  agree: r => `${pct(r.same, r.n)} the same`, rule: r => of(r) + change(r), values: r => count(r.n, "row"),
+};
+const answer = {
+  open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file."),
+  count: (s, r) => r.groups && groups(s, {first: `each ${s.page.by[0]}’s matching rows`, group: s.spec.by.length === 1 && s.spec.by[0][0] === "col" ? `each ${s.page.by[0]}’s rows` : "each group’s rows"}[r.share_of]),
+  rule: (s, r) => s.page.pick ? [bars(tests(s).map(([v, why]) => [v, r.groups.find(([k]) => name(k[0]) === v)?.[1] ?? 0, why]), ([v, n, why]) => [v, n, r.of, N(n), why], () => 1), soft(`First match wins. ${N(r.of - r.n)} left blank.`)]
+    : r.groups?.length > 0 && groups(s),
+  read: (s, r) => [s.spec.around > 0 && !s.spec.asked && soft(`${N(r.asked)} drawn, the others are their neighbours`), reading(s).slice(0, first(s))],
+  terms: (s, r) => bars(r.words, ([w, a, b]) => [w, a, r.n, "rest " + pct(b, r.rest)]),
+  describe: (s, r) => { const [body, more] = short(r.groups, g => g[1], ([k, n, ...v]) => el("tr", {}, el("th", {scope: "row"}, k.map(name).join(", ") || "all"), [...v, n].map(x => el("td", {}, N(x)))), el("tbody"));
+    return [el("div", {className: "table"}, el("table", {}, el("thead", {}, el("tr", {}, [(s.page.by || []).join(", "), "mean", "median", "min", "max", "rows"].map(h => el("th", {scope: "col"}, h)))), body)), more]; },
+  agree: (s, r) => [r.kappa !== null && p(`Kappa ${r.kappa}`, el("span", {className: "soft"}, "  0 is chance, 1 is perfect")), r.unpaired > 0 && check(`${count(r.unpaired, "row")} left out, with only one answer`),
+    bars(r.cells.map(([a, b, n]) => [[a, b], n]), ([[a, b], n]) => [a === b ? `both ${a}` : `first ${a}, second ${b}`, n, r.n, N(n)])],
+  label: (s, r) => [p(r.values.slice(0, 8).map(([k, n]) => `${k[0]} (${N(n)})`).join(", "), r.values.length > 8 && `, ${r.values.length - 8} more`), r.changed > 0 && soft(`${N(r.changed)} replaced an earlier label`),
+    r.unseen.length > 0 && check(`${count(r.unseen.length, "row")} never shown to the agent: ${r.unseen.slice(0, 5).join(", ")}${r.unseen.length > 5 ? " …" : ""}`)],
+  values: () => soft("Quail stops tracking these values after export."),
+};
+const first = s => s.spec.around ? 2 * s.spec.around + 1 : s.page.passages?.length === 4 ? 4 : 3;
+const reading = s => s.page.passages.map((q, i) => {
+  const about = q.show?.length ? q.show.map((v, j) => s.spec.show[j] + " " + name(v)).join(" · ") : q.about;
+  const node = passage({...q, about});
+  if (s.spec.asked && !s.spec.asked.includes(s.spec.rows[i])) node.className = "same";
+  return node;
+});
+function proof(s) {
+  const {found, near, passages = [], where, scope} = s.page, r = s.result;
+  const out = [scope && details(scope, s.spec.scope, total(), s.n), where && details(where, s.spec.where || s.spec.rule, scope?.n ?? total(), s.n)].flat().filter(Boolean);
+  if ("was" in r) out.push(soft(`${count(r.added, "row")} added, ${N(r.removed)} removed.`));
+  if (found?.length) out.push(p(el("span", {className: "soft"}, "Matched words · "), found.map(([w, n]) => `${w} (${N(n)})`).join(", ") + (found.length === 12 ? " …" : "")));
+  if (s.do === "label") {
+    out.push(...passages.map(q => passage(q, p(q.label === null ? "Label removed" : String(q.label), q.quote && q.text.length < 2 && ` “${s.spec.labels[q.id][1]}”`))));
+    if (r.n > passages.length) out.push(soft(`${N(r.n - passages.length)} more are not on this page`));
+  } else for (const [way, title] of [[, ""], ["in", "Brought in"], ["out", "Left out"]]) {
+    const list = s.do === "read" ? way ? [] : reading(s).slice(first(s)) : passages.filter(q => q.moved === way).map(q => passage(q));
+    if (list.length) out.push(title && el("h4", {}, title), ...list);
+  }
+  if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {}, soft(`${N(m.n)} fail only test ${m.fails + 1}: ${where.parts[m.fails].say}`), passage(m.passage))));
+  const rest = passages.length - (s.do === "read" ? first(s) : 0);
+  const inside = [rest > 0 && count(rest, {read: "more row", label: "labelled row"}[s.do] || "example"), near?.length > 0 && (near.length === 1 ? "1 near miss" : `${near.length} near misses`)].filter(Boolean);
+  return out.length > 0 && el("details", {}, el("summary", {}, inside.join(" and ") || ("was" in r ? "Changes to matches" : found?.length ? "Matched words" : "How rows were selected")), ...out);
+}
+const opened = () => steps.find(s => s.do === "open"), total = () => opened()?.result.rows ?? 0;
+function render(s) {
+  const {scope, where, say} = s.page, plain = s.do === "rule" && !where && say.split(": ");
+  const title = plain ? plain[0] : say.replace(/, outside this record$/, "")
+    .replace(/^Show the agent /, "Read ").replace(/^Read \d[\d,]* rows? it asked for by id/, "Read by ID")
+    .replace(/^Count rows by year, in steps of 10$/, "Count rows by decade");
+  return el("li", {className: "step", tabIndex: -1, id: "step-" + s.n},
+    el("div", {className: "head"}, el("h3", {}, el("span", {className:"no"}, "Step ", s.n), " ", title), result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
+    (scope || where) && el("div", {className: "test"}, scope && test(scope, s.spec.scope, total(), total(), true, scope.parts ? "Scope ·" : "Start where"),
+      where && condition(where, s.spec.where || s.spec.rule, scope?.n ?? total())), plain && !s.page.pick && p(plain.slice(1).join(": ")), [answer[s.do]?.(s, s.result)].flat(4), s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
+}
+
+function names(x, found = new Set()) {            // the saved rules and labels an instruction uses
+  if (Array.isArray(x)) { if (x[0] === "col") found.add(x[1]); x.forEach(v => names(v, found)); }
+  return found;
+}
+function since(n, seen = new Set()) {             // which of them changed after step n
+  const s = steps[n - 1]; if (!s) return [];
+  const visit = key => { if (book.has(key) && !seen.has(key)) { seen.add(key); names(book.get(key).last.spec.rule).forEach(visit); } };
+  names(Object.values(s.spec).filter(Array.isArray)).forEach(visit); if (s.do === "rule") visit(s.spec.name);
+  return [...seen].filter(key => book.get(key).moved > n);
+}
+function stale(s) {                               // a finding is as old as the steps it cites
+  const keys = s.do === "finding" ? [...new Set(s.spec.cites.flatMap(n => since(n)))] : since(s.n).filter(key => key !== s.spec.name);
+  return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "", `The definition of “${k}” changed in `, link(book.get(k).moved), "."]));
+}
+function entry(key, b) {
+  const s = b.last, r = s.result, rule = s.do === "rule";
+  const head = el("summary", {}, el("strong", {}, key), el("small", {}, rule ? count(r.n, "row") + " matched" : count(b.labels.size, "row") + " labelled"));
+  const source = soft(rule ? "Rule saved in " : "Labels last assigned in ", link(s.n));
+  if (rule) return [head, s.page.where ? condition(s.page.where, s.spec.rule, 0, false) : s.page.pick ?
+    [soft("Use the first matching category."), el("ul", {}, tests(s).map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
+    p(s.page.say.slice(s.page.say.indexOf(": ") + 2)), source, stale(s)];
+  const values = new Map(), labels = [...b.labels.values()], unseen = b.unseen.filter(id => b.labels.has(id));
+  for (const [v] of labels) values.set(String(v), (values.get(String(v)) || 0) + 1);
+  return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className:"check"}, "No definition supplied")))),
+    source, unseen.length > 0 && check(`The agent labelled ${count(unseen.length, "row")} without first reading them in Quail.`)];
+}
+function note(s) {
+  if (s.do !== "rule" && s.do !== "label") return;
+  const key = s.spec.name, b = book.get(key) || {moved: 0, means: {}, labels: new Map(), unseen: [], node: $("entries").appendChild(el("details", {className: "entry"}))};
+  for (const [id, v] of Object.entries(s.spec.labels || {})) { b.unseen = b.unseen.filter(u => u !== id); v[0] === null ? b.labels.delete(id) : b.labels.set(id, v); }
+  if (s.do === "label") b.unseen.push(...s.result.unseen);
+  const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
+  if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) : redefined || s.result.changed > 0)) b.moved = s.n;
+  Object.assign(b.means, means); b.last = s; book.set(key, b);
+}
+function summary(fresh) {                         // findings and codebook; only what changed is replaced
+  const edited = fresh.some(s => s.do === "rule" || s.do === "label"), put = (node, kids) => node.replaceChildren(...kids.flat(6).filter(Boolean));
+  for (const s of steps) if (s.do === "finding" && (edited || fresh.includes(s)))
+    put($("step-" + s.n) || $("findings").appendChild(el("li", {id: "step-" + s.n})), [cited(s), loose(s), stale(s)]);
+  if (edited) for (const s of steps) { if (s.stale) { const old = s.stale; old.replaceWith(s.stale = stale(s) || el("p", {hidden: true})); } }
+  if (edited) for (const [key, b] of book) {
+    const focused = b.node.contains(document.activeElement);
+    put(b.node, entry(key, b));
+    if (focused) b.node.firstChild.focus({preventScroll:true});
+  }
+  $("find").textContent = "Findings (" + $("findings").childElementCount + ")";
+  for (const id of ["found", "book"]) $(id).hidden = document.querySelector(`nav a[href="#${id}"]`).hidden = id === "found" ? !$("findings").children.length : !book.size;
+}
+
+const end = () => document.documentElement.scrollHeight - innerHeight - scrollY < 40;
+function take(all) {
+  if (all[0].at !== run || all.length < steps.length) {
+    for (const id of ["cells", "findings", "entries"]) $(id).replaceChildren();
+    run = all[0].at; steps = []; book = new Map(); unread = 0;
+  }
+  const fresh = all.slice(steps.length), first = !steps.length;
+  if (!fresh.length) return;
+  const follow = !first && scrollY > 0 && end() && !String(getSelection()) && !document.activeElement.closest("summary,button,a");
+  const place = !first && $("steps").getBoundingClientRect().top < 56 && [...$("cells").children].find(c => c.getBoundingClientRect().bottom > 56);
+  const was = place && place.getBoundingClientRect().top;
+  for (const s of fresh) { steps.push(s); note(s); }
+  const cells = fresh.filter(s => s.do !== "finding");
+  $("cells").append(...cells.map(render)); summary(fresh);
+  const file = opened()?.spec, last = steps.at(-1);
+  document.title = $("title").textContent = file?.title || file?.file || "Quail";
+  if (!first) {
+    for (const s of fresh) $("step-" + s.n)?.classList.add("new");
+    if (place) scrollBy(0, place.getBoundingClientRect().top - was);
+    if (follow && cells.length && !end()) $("step-" + cells[0].n).scrollIntoView();
+    else if (!follow) unread += cells.length;
+  }
+  $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
+}
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? count(s, "second") + " ago" : s < 3600 ? count(Math.round(s / 60), "minute") + " ago" : new Date(Date.now() - ms).toLocaleString();
+}
+function jumpStatus() {
+  if (end()) unread = 0;
+  $("jump").hidden = !unread || $("steps").getBoundingClientRect().top > innerHeight; $("jump").textContent = count(unread, "new step");
+}
+function status() {
+  jumpStatus();
+  if (!steps.length) { if (misses > 3) $("state").textContent = "Waiting for journal.js in this folder."; return; }
+  const file = opened(), info = [file?.spec.title && file.spec.file, file && count(file.result.rows, "row")];
+  $("state").textContent = [...info, paused ? "Updates paused" : misses > 3 ? "Cannot read journal.js" : `Updated ${ago(Date.now() - Date.parse(steps.at(-1).at))}`].filter(Boolean).join(" · ");
+}
+function tick() {
+  clearTimeout(timer);
+  if (paused || busy) return;
+  busy = true; batch = [];
+  const s = el("script", {src: "journal.js?t=" + Date.now()}), began = performance.now();
+  s.onload = s.onerror = () => {                  // a half-written file runs no lines at all, so nothing false is shown
+    const all = batch; batch = []; busy = false; s.remove();
+    timer = setTimeout(tick, Math.max(1000, 20 * (performance.now() - began)));  // at most about 5% of the time goes on reading
+    if (!all.length) misses++; else { misses = 0; if (!paused) take(all); }
+    status();
+  };
+  document.head.append(s);
+}
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("pause").ariaLabel = $("pause").textContent + " automatic updates"; status(); tick(); };
+$("jump").onclick = () => { const t = $("cells").children[$("cells").children.length - unread]; unread = 0; t.focus({preventScroll: true}); t.scrollIntoView(); status(); };
+addEventListener("scroll", jumpStatus, {passive: true});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+setInterval(status, 5000);
+tick();
+</script>
+</body>
+</html>

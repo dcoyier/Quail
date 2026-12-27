@@ -1,0 +1,512 @@
+"""A table of texts and its views. Each verb journals one replayable instruction and result."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import heapq
+import io
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from dataclasses import dataclass
+from difflib import get_close_matches
+from functools import cached_property
+from graphlib import CycleError, TopologicalSorter
+from itertools import repeat
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from quail.expr import HABITS, OPS, Expression, QuailError, columns, english, is_condition, join
+from quail.journal import Journal, Step
+from quail.steps import _quote, brief, history, perform, present, profile
+
+type Expr = list[Any]
+NOTHING = {"", "NA", "N/A", "n/a", "NaN", "nan", "null", "None"}  # blanks, in a column of numbers
+
+
+class UnknownColumn(QuailError, AttributeError):
+    pass
+
+
+@dataclass
+class Column:
+    """Source and supplied columns hold values. Rules resolve names against the live table."""
+
+    origin: str
+    data: list[Any]
+    table: Table | None = None
+
+    @property
+    def rule(self) -> Expr | None:
+        return self.data if self.table is not None else None
+
+    @property
+    def values(self) -> list[Any]:
+        return self.table._values(self.data) if self.table is not None else self.data
+
+
+def number(text: str) -> int | float | None:
+    """Plain decimal numbers only. Keep codes like 007 and 1e5 as text."""
+    if re.fullmatch(r"0|-?[1-9][0-9]{0,14}", text):
+        return int(text)
+    if re.fullmatch(r"-?(0|[1-9][0-9]{0,9})\.[0-9]{1,6}", text):
+        return float(text)
+    return None
+
+
+def load(path: Path) -> tuple[dict[str, Column], str]:
+    csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
+    raw = path.read_bytes()
+    try:
+        lines = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise QuailError(f"{path.name} is not UTF-8 text ({error})") from None
+    rows = list(csv.reader(io.StringIO(lines, newline=""), strict=True))
+    if len(rows) < 2:
+        raise QuailError(f"{path.name} has no rows")
+    header = rows.pop(0)
+    if len(set(header)) != len(header) or not all(header):
+        raise QuailError(f"{path.name} needs a distinct, non-empty name for every column")
+    for i, row in enumerate(rows, 2):
+        if len(row) != len(header):
+            raise QuailError(f"{path.name}: record {i} has {len(row)} cells, not {len(header)}")
+    result = {}
+    for name, cells in zip(header, zip(*rows, strict=True), strict=True):
+        numbers = [number(c) if c else None for c in cells]
+        numeric = all(
+            c in NOTHING or (n is not None and (name != "id" or str(n) == c))
+            for c, n in zip(cells, numbers, strict=True)
+        )
+        result[name] = Column("file", numbers if numeric else [c or None for c in cells])
+    return result, "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+class View:
+    """Some rows of a table. d[scope][condition] measures the condition against the scope."""
+
+    def __init__(self, table: Table, scope: Expr | None = None, where: Expr | None = None) -> None:
+        self._table, self._scope, self._where = table, scope, where
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, str):
+            return self._table._column(key)
+        if not isinstance(key, Expression) or not is_condition(key._e):
+            raise QuailError('Use d["column"] for a column or d[condition] for some of the rows')
+        self._table._check(key._e, condition=True)
+        scope = self._scope or self._where
+        if self._scope and self._where:
+            scope = join("and", self._scope, self._where)
+        return View(self._table, scope, key._e)
+
+    def __getattr__(self, name: str) -> Any:
+        hint = 'Columns belong to d. Use d[cond].describe(d.text.hits("tax*"))'
+        raise UnknownColumn(HABITS.get(name, hint))
+
+    def __iter__(self) -> Iterator[Any]:
+        raise QuailError(HABITS["iterrows"])
+
+    def __repr__(self) -> str:
+        return f"{len(self):,} rows. Try .count(by=...), .read(8) or .terms()"
+
+    def __len__(self) -> int:
+        self._table._sync()
+        return len(self._table._rows(self._scope, self._where))
+
+    def _do(self, do: str, **spec: Any) -> Result:
+        return self._table._take(do, {"scope": self._scope, "where": self._where, **spec})
+
+    def _expr(self, value: Any) -> Expr:
+        if isinstance(value, str):
+            return self._table._column(value)._e
+        if not isinstance(value, Expression):
+            name = getattr(value, "__name__", "column")
+            raise QuailError(f"Use d[{name!r}] to select a column by name")
+        self._table._check(value._e)
+        return value._e
+
+    def count(self, *by: Any, **named: Any) -> Result:
+        """How many rows; with by, how many in each group and what share of the group that is."""
+        extra = named.pop("by", ())
+        if named:
+            raise QuailError(HABITS["groupby"])
+        by = (*by, *(extra if isinstance(extra, (list, tuple)) else (extra,)))
+        return self._do("count", by=[self._expr(b) for b in by])
+
+    def describe(self, value: Any, by: Any = None) -> Result:
+        """Mean, median and range of a number."""
+        return self._do(
+            "describe", value=self._expr(value), by=[] if by is None else [self._expr(by)]
+        )
+
+    def read(
+        self, which: Any = 8, *show: str, top: Any = None, full: bool = False, around: int = 0
+    ) -> Result:
+        """Prefer unseen rows, then fill from earlier reads. A list selects specific ids."""
+        table = self._table
+        if isinstance(which, str):
+            raise QuailError(f"Put ids in a list, as in .read([{which!r}])")
+        rank = self._expr(top) if top is not None else None
+        # perform replaces the requested slots with actual row numbers under the journal lock.
+        chosen = isinstance(which, int)
+        rows = range(which) if chosen else [table._row(i) for i in which]
+        for name in show:
+            if not isinstance(name, str):
+                raise QuailError('Give column names as strings, as in .read(8, "year")')
+            table._column(name)
+        spec = {"show": list(show), "full": full, "top": rank, "around": around}
+        return self._do("read", rows=rows, chosen=chosen, **spec)
+
+    def terms(self, n: int = 15) -> Result:
+        """Words that are unusually common in these rows, compared with the rest of the scope."""
+        return self._do("terms", limit=n)
+
+    def agree(self, a: Any, b: Any) -> Result:
+        """How far two columns agree on the rows that have both, with Cohen's kappa."""
+        return self._do("agree", a=self._expr(a), b=self._expr(b))
+
+    def values(self, *what: Any) -> list[Any]:
+        """Take values out into ordinary Python. The journal notes what left."""
+        exprs = [self._expr(w) for w in what]
+        self._do("values", what=exprs)
+        ids = self._table._ids  # as read() prints them and label() takes them, never repeated
+        columns = [ids if e == ["col", "id"] else self._table._values(e) for e in exprs]
+        rows = self._table._rows(self._scope, self._where)
+        return [columns[0][i] if len(columns) == 1 else tuple(c[i] for c in columns) for i in rows]
+
+
+class Count(NamedTuple):
+    n: int
+    of: int
+
+    @property
+    def share(self) -> float | None:
+        return self.n / self.of if self.of else None
+
+
+class Summary(NamedTuple):
+    n: int
+    mean: float
+    median: float
+    min: float
+    max: float
+
+
+class Result:
+    """A finished step. Printing it shows what the agent needs; r["group"] and r.n give numbers."""
+
+    def __init__(self, table: Table, step: Step, first: bool) -> None:
+        self._table, self.step, self._first = table, step, first
+
+    def __repr__(self) -> str:
+        return brief(self._table, self.step, self._first)
+
+    @property
+    def n(self) -> int:
+        return int(self.step["result"]["n"])
+
+    def items(self) -> Iterator[tuple[Any, Count | Summary]]:
+        """(group, numbers): the count and its total, or n, mean, median, min and max."""
+        row = Summary if self.step["do"] == "describe" else Count
+        for key, *numbers in self.step["result"].get("groups", []):
+            yield (key[0] if len(key) == 1 else tuple(key)), row(*numbers)
+
+    __iter__ = items
+
+    def __getitem__(self, group: Any) -> Any:
+        return dict(self.items())[group]
+
+    @property
+    def ids(self) -> list[str]:
+        return list(self.step["result"]["ids"])
+
+
+class Table(View):
+    _repeated = 0
+
+    def __init__(self, path: str | Path, title: str | None = None) -> None:
+        source = Path(path).expanduser().resolve()
+        self._begin(source, Journal(source.with_suffix(".quail")))
+        self._sync()
+        if not self._journal.last:
+            spec = {"file": source.name, "hash": self._hash}
+            self._take("open", {**spec, "title": title} if title else spec)
+
+    def _begin(self, source: Path, journal: Journal) -> None:
+        """The file as it is, before any step has been applied."""
+        if not source.is_file():
+            raise QuailError(f"No such file: {source}")
+        self._path, self._journal = source, journal
+        self._columns, self._hash = load(source)
+        super().__init__(self)
+        self._size = len(next(iter(self._columns.values())).values)
+        self._memo: dict[str, list[Any]] = {}
+        self._agent = os.environ.get("QUAIL_AGENT", "agent")
+        self._shown: dict[str, set[int]] = defaultdict(set)
+        self._means: dict[str, dict[str, str]] = defaultdict(dict)
+        self._told: set[str] = set()
+        self._results: dict[int, dict[str, Any]] = {}
+        self._ids = self._make_ids()
+
+    # Rows and columns
+
+    def _make_ids(self) -> list[str]:
+        source = self._columns.get("id")
+        if source is None:
+            return [str(i) for i in range(1, self._size + 1)]
+        reserved = {str(v) for v in source.values if v is not None}
+        seen: Counter[str] = Counter()
+        ids = []
+        for i, value in enumerate(source.values, 1):
+            base = str(value) if value is not None else f"row{i}"
+            while value is None and base in reserved:
+                base += "~"
+            seen[base] += 1
+            name = base
+            if seen[base] > 1:
+                while (name := f"{base}~{seen[base]}") in reserved:
+                    seen[base] += 1
+            ids.append(name)
+        self._repeated = len(ids) - len(seen)
+        return ids
+
+    @cached_property
+    def _places(self) -> dict[str, int]:
+        return {name: i for i, name in enumerate(self._ids)}
+
+    @cached_property
+    def _text(self) -> str:
+        """The main text column: the one called text, or else the one with the longest values."""
+        if "text" in self._columns and self._columns["text"].origin == "file":
+            return "text"
+        size = {
+            name: sum(len(v) for v in column.values[:500] if isinstance(v, str))
+            for name, column in self._columns.items()
+            if column.origin == "file"
+        }
+        return max(size, key=size.__getitem__)
+
+    def _row(self, name: Any) -> int:
+        try:
+            return self._places[str(name)]
+        except KeyError:
+            raise QuailError(f"No row has id {name!r}") from None
+
+    def _column(self, name: str) -> Expression:
+        self._sync()
+        if name not in self._columns:
+            close = get_close_matches(name, self._columns, 1)
+            hint = f"Use d[{close[0]!r}]" if close else "Use print(d) to see the columns"
+            raise UnknownColumn(f"No column {name!r}. {HABITS.get(name, hint)}")
+        return Expression(["col", name])
+
+    def __getattr__(self, name: str) -> Expression:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return self._column(name)
+
+    def _check(self, e: Expr, condition: bool = False) -> None:
+        op = e[0]
+        if op == "col":
+            self._column(e[1])
+            col = self._columns[e[1]]
+            if condition and not (
+                (col.rule and is_condition(col.rule))
+                or (
+                    col.origin == "supplied" and all(isinstance(x, bool | None) for x in col.values)
+                )
+            ):
+                raise QuailError(f"Compare {english(e)} to a value or use .blank()")
+            return
+        for part in e[1:]:
+            if isinstance(part, list):
+                self._check(part, op in ("and", "or", "not", "pick"))
+        if op in ("eq", "lt", "le", "gt", "ge", "isin", "step") and e[1][0] == "col":
+            kinds = {type(v) for v in self._columns[e[1][1]].values if v is not None}
+            if kinds == {str} and any(isinstance(a, int | float) for a in e[2:]):
+                odd = next(v for v in self._columns[e[1][1]].values if v and number(v) is None)
+                raise QuailError(f"{english(e[1])} holds text, such as {odd!r}, not only numbers")
+            arg = next((a for a in e[2:] if isinstance(a, str)), None)
+            if arg is not None and kinds and kinds <= {int, float}:
+                n = number(arg)
+                fix = f"Write {n}" if n is not None else "Use an unquoted number"
+                raise QuailError(f"{english(e[1])} holds numbers. {fix}, not {arg!r}")
+
+    def _values(self, e: Expr) -> list[Any]:
+        if e[0] == "col":
+            return self._columns[e[1]].values
+        key = json.dumps(e)
+        if key not in self._memo:
+            parts = [self._values(p) if isinstance(p, list) else repeat(p) for p in e[1:]]
+            if len(self._memo) >= 128:
+                self._memo.pop(next(iter(self._memo)))
+            self._memo[key] = list(map(OPS[e[0]].run, *parts))
+        return self._memo[key]
+
+    def _rows(self, *conditions: Expr | None) -> list[int]:
+        masks = [self._values(e) for e in conditions if e]
+        if not masks:
+            return list(range(self._size))
+        return [
+            i for i, hits in enumerate(zip(*masks, strict=True)) if all(h is True for h in hits)
+        ]
+
+    @cached_property
+    def _order(self) -> list[bytes]:
+        """One repeatable shuffle per file."""
+        return [hashlib.blake2b(name.encode(), digest_size=8).digest() for name in self._ids]
+
+    @property
+    def _seen(self) -> set[int]:
+        return self._shown[self._agent]
+
+    def _pick(self, scope: Expr | None, where: Expr | None, n: int, top: Expr | None) -> list[int]:
+        rows, seen = self._rows(scope, where), self._seen
+        if top is None:
+            return heapq.nsmallest(n, rows, key=lambda i: (i in seen, self._order[i]))
+        score = self._values(top)
+        return heapq.nlargest(
+            n,
+            (i for i in rows if score[i] is not None),
+            key=lambda i: (i not in seen, score[i], -i),
+        )
+
+    def steps(self, n: int = 20) -> None:
+        self._sync()
+        print(history(self, n))
+
+    # The journal
+
+    def _sync(self) -> None:
+        for step in self._journal.new():
+            self._apply(step)
+
+    def _take(self, do: str, spec: dict[str, Any]) -> Result:
+        """Take one step: compute it, describe it, write it down."""
+        with self._journal.writing() as stream:
+            for step in self._journal._read(stream):  # whatever landed while we waited for the lock
+                self._apply(step)
+            if do in ("rule", "label"):
+                name = spec["name"]
+                old = self._columns.get(name)
+                kind = "rule" if do == "rule" else "supplied"
+                if hasattr(type(self), name) or (old and old.origin != kind):
+                    raise QuailError(f"{name!r} is already taken. Choose another name")
+                if do == "rule":
+                    spec["rule"] = self._definition(name, spec["rule"])
+            result = perform(self, do, spec)
+            page = present(self, do, spec, result)
+            record = {"by": self._agent, "do": do, "spec": spec, "result": result, "page": page}
+            step = self._journal.append(stream, record)
+        where = spec.get("where") or spec.get("rule")
+        first = where is not None and where[0] != "col" and json.dumps(where) not in self._told
+        self._apply(step)
+        return Result(self, step, first)
+
+    def _apply(self, step: Step) -> None:
+        """Bring this process up to date with one step, whoever took it."""
+        spec = step["spec"]
+        self._results[step["n"]] = step["result"]
+        self._told.add(json.dumps(spec.get("where") or spec.get("rule")))
+        match step["do"]:
+            case "open":
+                if spec["hash"] != self._hash:
+                    raise QuailError(
+                        f"{self._path.name} has changed since this study began. Restore it, or "
+                        "save the new version under another name to start a new study"
+                    )
+            case "rule":
+                self._columns[spec["name"]] = Column("rule", spec["rule"], self)
+                self._memo.clear()
+            case "label":
+                old = self._columns.get(spec["name"])
+                values = old.values if old else [None] * self._size
+                for name, (value, _) in spec["labels"].items():
+                    if name in self._places:
+                        values[self._places[name]] = value
+                self._columns[spec["name"]] = Column("supplied", values)
+                self._means[spec["name"]].update(spec["means"])
+                self._memo.clear()
+            case "read":
+                self._shown[step["by"]].update(i for i in spec["rows"] if i < self._size)
+
+    # Writing
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name.startswith("_"):
+            object.__setattr__(self, name, value)
+        else:
+            self[name] = value
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        """A mapping picks the first matching condition."""
+        if isinstance(value, dict) and value:
+            if not all(isinstance(v, Expression) and is_condition(v._e) for v in value.values()):
+                raise QuailError('Use {"topic": condition} or d.label("name", {id: value})')
+            value = Expression(["pick", *(x for k, v in value.items() for x in (str(k), v._e))])
+        if not isinstance(value, Expression):
+            raise QuailError(f"Assign a rule or use d.label({name!r}, {{id: value}})")
+        self._check(value._e, condition=value._e[0] == "col")
+        print(self._take("rule", {"name": name, "rule": value._e}))
+
+    def _definition(self, name: str, rule: Expr) -> Expr:
+        """Extend the previous definition in place. Other names stay live."""
+        old = self._columns.get(name)
+
+        def expand(e: Expr) -> Expr:
+            if e == ["col", name] and old and old.rule:
+                return old.rule
+            args = [expand(a) if isinstance(a, list) else a for a in e[1:]]
+            return join(e[0], *args) if e[0] in ("and", "or") else [e[0], *args]
+
+        rule = expand(rule)
+        if old and old.rule and is_condition(old.rule) != is_condition(rule):
+            raise QuailError(f"{name} was saved as another kind of rule. Choose a new name")
+        deps = {k: list(columns(c.rule)) for k, c in self._columns.items() if c.rule}
+        deps[name] = list(columns(rule))
+        try:
+            TopologicalSorter(deps).prepare()
+        except CycleError as error:
+            cycle = " -> ".join(reversed(error.args[1]))
+            raise QuailError(f"Break the rule cycle {cycle} before saving") from None
+        return rule
+
+    def label(
+        self, name: str, labels: Any = None, *args: Any, means: Any = None, **kw: Any
+    ) -> None:
+        """Record {id: value} or {id: (value, "exact quote")}. None clears one.
+        means={value: definition} is the codebook entry for each value."""
+        hint = 'Use d.label("stance", {id: "for", other_id: ("against", "quote")})'
+        if args or kw or not isinstance(labels, dict) or not labels or not isinstance(name, str):
+            raise QuailError(hint)
+        plain = {}
+        for key, given in labels.items():
+            pair = given if isinstance(given, (tuple, list)) else (given, None)
+            if len(pair) != 2 or not isinstance(pair[1], str | None):
+                raise QuailError(hint)
+            value, quote = pair
+            if not isinstance(value, str | int | float | None):
+                raise QuailError(hint)
+            row = self._row(key)
+            if quote is not None:
+                text = str(self._columns[self._text].values[row] or "")
+                if not quote.strip() or not _quote(quote).search(text):
+                    shown = " ".join(text.split())[:160]
+                    raise QuailError(f"Use an exact quote for {key!r} from {shown!r}")
+            plain[self._ids[row]] = [value, quote]
+        given = {str(k): str(v) for k, v in dict(means or {}).items()}
+        print(self._take("label", {"name": name, "labels": plain, "means": given}))
+
+    def finding(self, text: str) -> None:
+        """Record a conclusion that cites steps, as in "Up from 2% to 6% [#4]"."""
+        cites = sorted({int(n) for n in re.findall(r"#(\d+)", text)})
+        self._sync()
+        if not cites or cites[0] < 1 or cites[-1] > self._journal.last:
+            raise QuailError("A finding cites the steps it rests on, as in [#4]")
+        print(self._take("finding", {"text": text, "cites": cites}))
+
+    def __repr__(self) -> str:
+        return profile(self)

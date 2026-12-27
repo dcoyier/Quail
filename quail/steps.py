@@ -1,0 +1,772 @@
+"""What each step computes, what the researcher sees of it, and what the agent is told.
+
+perform  -> the result, from the JSON instruction and the table alone (so it can be re-run)
+present  -> evidence for the page: counts at every condition, passages, near misses
+brief    -> the few tokens the agent reads
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import statistics
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator
+from difflib import get_close_matches
+from heapq import merge
+from itertools import chain, groupby
+from typing import TYPE_CHECKING, Any
+
+from quail.expr import (
+    QuailError,
+    code,
+    columns,
+    english,
+    is_condition,
+    outline,
+    pattern,
+    say,
+    words,
+)
+from quail.journal import Journal, Step
+
+if TYPE_CHECKING:
+    from quail.table import Table
+
+type Expr = list[Any]
+type Spec = dict[str, Any]
+BLANK = "(blank)"
+WORD = re.compile(r"\b[^\W\d_]\w{2,}")  # same word boundaries as .has()
+
+
+def perform(t: Table, do: str, spec: Spec) -> dict[str, Any]:
+    return PERFORM[do](t, spec)
+
+
+def _rows(t: Table, spec: Spec) -> list[int]:
+    return t._rows(spec["scope"], spec["where"])
+
+
+def _digest(data: Any) -> str:
+    """Row positions are stable within the fingerprinted CSV. Include group membership."""
+    return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()[:16]
+
+
+def _groups(t: Table, by: list[Expr], rows: Iterable[int]) -> dict[tuple[Any, ...], list[int]]:
+    keys = [t._values(e) for e in by]
+    result: dict[tuple[Any, ...], list[int]] = {}
+    for i in rows:
+        result.setdefault(tuple(k[i] for k in keys), []).append(i)
+    return result
+
+
+def _in_order(key: tuple[Any, ...], n: int) -> tuple[Any, ...]:
+    """Numbers in order, then names by size, blanks last."""
+    return tuple(
+        (2, 0) if k is None else (0, k) if isinstance(k, (int, float)) else (1, -n, k) for k in key
+    )
+
+
+def _open(t: Table, spec: Spec) -> dict[str, Any]:
+    return {"rows": t._size, "columns": list(t._columns), "repeated_ids": t._repeated}
+
+
+def _count(t: Table, spec: Spec) -> dict[str, Any]:
+    rows, scope = _rows(t, spec), t._rows(spec["scope"])
+    result: Spec = {"n": len(rows), "of": len(scope)}
+    base = {}
+    if by := spec["by"]:
+        inside = _groups(t, by, rows)
+        # Columns from the file split the scope, so each group has a rate. Labels and rules
+        # describe the rows, so their groups are shares of the matches. So are groups that the
+        # condition itself settles, where every rate would read 100%.
+        used = {c for e in by for c in columns(e)}
+        ours = any(t._columns[c].origin != "file" for c in used)
+        base = _groups(t, by, scope) if spec["where"] and not ours else inside
+        settled = all(len(v) == len(base[k]) for k, v in inside.items())
+        grouped = base is not inside and not (settled and used & set(columns(spec["where"])))
+        base = base if grouped else inside
+        result["share_of"] = "group" if grouped else "first" if len(by) > 1 else "all"
+        totals: Counter[Any] = Counter()
+        for key, members in inside.items():
+            totals[key[0]] += len(members)
+        groups = []
+        for k, members in base.items():
+            of = len(members) if grouped else totals[k[0]] if len(by) > 1 else len(rows)
+            groups.append([list(k), len(inside.get(k, ())), of])
+        result["groups"] = sorted(groups, key=lambda g: _in_order(tuple(g[0]), g[1]))
+    result["rows"] = _digest([rows, list(base.items()) if base else scope])
+    return result
+
+
+def _describe(t: Table, spec: Spec) -> dict[str, Any]:
+    values, groups = t._values(spec["value"]), []
+    rows = _rows(t, spec)
+    grouped = _groups(t, spec["by"], rows)
+    for key, members in grouped.items():
+        have = [values[i] for i in members if isinstance(values[i], (int, float))]
+        if have:
+            middle = [round(statistics.fmean(have), 3), statistics.median(have)]
+            groups.append([list(key), len(have), *middle, min(have), max(have)])
+    groups.sort(key=lambda g: _in_order(tuple(g[0]), g[1]))
+    return {"n": len(rows), "rows": _digest(list(grouped.items())), "groups": groups}
+
+
+def _read(t: Table, spec: Spec) -> dict[str, Any]:
+    matching = _rows(t, spec)
+    if spec["chosen"]:  # pick against the state under the writer lock, including other readers
+        n = spec.setdefault("limit", len(spec["rows"]))
+        asked: list[int] = t._pick(spec["scope"], spec["where"], n, spec["top"])
+    else:
+        asked = list(spec["asked"] if "asked" in spec else spec["rows"])
+        if not set(asked).issubset(matching):
+            raise QuailError("A requested id is outside the selected rows")
+    a, end = spec["around"], t._size  # neighbours in file order, for lines that say little alone
+    near = (range(max(0, i - a), min(end, i + a + 1)) for i in (sorted(asked) if a else asked))
+    spec["rows"] = list(dict.fromkeys(chain(*near)))
+    spec["asked"] = asked
+    return {
+        "n": len(matching),
+        "of": len(t._rows(spec["scope"])),
+        "asked": len(asked),
+        "ids": [t._ids[i] for i in spec["rows"]],
+        "left": len(set(matching) - t._seen - set(spec["rows"])),
+        "again": sum(i in t._seen for i in spec["rows"]),
+    }
+
+
+def _terms(t: Table, spec: Spec) -> dict[str, Any]:
+    """Rank the positive gaps in row shares by pooled two-proportion z-score."""
+    text = t._columns[t._text].values
+    inside = set(_rows(t, spec))
+    here: Counter[str] = Counter()
+    there: Counter[str] = Counter()
+    scope = t._rows(spec["scope"])
+    a, b = len(inside), len(scope) - len(inside)
+    if not a or not b:
+        return {"n": a, "rest": b, "words": []}
+    for i in scope:
+        terms = {w.lower() for w in WORD.findall(str(text[i]))} if text[i] is not None else set()
+        (here if i in inside else there).update(terms)
+    ranked = []
+    for word, n in here.items():
+        if n >= max(3, a // 500):
+            m = there[word]
+            share = (n + m) / (a + b)
+            if n * b > m * a:
+                z = (n / a - m / b) / (share * (1 - share) * (1 / a + 1 / b)) ** 0.5
+                ranked.append((z, word, n, m))
+    ranked.sort(key=lambda r: (-r[0], r[1]))
+    return {
+        "n": a,
+        "rest": b,
+        "words": [[w, n, m] for z, w, n, m in ranked[: spec["limit"]] if z > 2],
+    }
+
+
+def _agree(t: Table, spec: Spec) -> dict[str, Any]:
+    a, b = t._values(spec["a"]), t._values(spec["b"])
+    pairs = [(a[i], b[i]) for i in _rows(t, spec)]
+    cells = Counter(p for p in pairs if None not in p)
+    n, same = sum(cells.values()), sum(c for (x, y), c in cells.items() if x == y)
+    left: Counter[Any] = Counter()
+    right: Counter[Any] = Counter()
+    for (x, y), c in cells.items():
+        left[x] += c
+        right[y] += c
+    chance = sum(left[k] * right[k] for k in left) / (n * n) if n else 1
+    kappa = None if chance == 1 else round((same / n - chance) / (1 - chance), 3)
+    table = sorted(([x, y, c] for (x, y), c in cells.items()), key=lambda r: (-r[2], str(r[:2])))
+    omitted = sum((x is None) != (y is None) for x, y in pairs)
+    return {"n": n, "same": same, "kappa": kappa, "cells": table, "unpaired": omitted}
+
+
+def _rule(t: Table, spec: Spec) -> dict[str, Any]:
+    new = t._values(spec["rule"])
+    if not is_condition(spec["rule"]):
+        filled = Counter(v for v in new if v is not None)
+        few = filled.most_common() if len(filled) <= 20 else []
+        return {
+            "n": sum(filled.values()),
+            "of": t._size,
+            "distinct": len(filled),
+            "rows": _digest(new),
+            "groups": [[[k], c, t._size] for k, c in few],
+        }
+    hits = [i for i, v in enumerate(new) if v is True]
+    result = {"n": len(hits), "of": t._size, "rows": _digest(hits)}
+    old = t._columns.get(spec["name"])
+    if old:
+        before = {i for i, v in enumerate(old.values) if v is True}
+        result |= {
+            "was": len(before),
+            "added": len(set(hits) - before),
+            "removed": len(before - set(hits)),
+        }
+    return result
+
+
+def _label(t: Table, spec: Spec) -> dict[str, Any]:
+    old = t._columns.get(spec["name"])
+    if old and old.origin != "supplied":
+        raise QuailError(f"{spec['name']!r} is already taken")
+    rows = {t._row(k): v for k, (v, _) in spec["labels"].items()}
+    changed = sum(1 for i, v in rows.items() if old and old.values[i] not in (None, v))
+    total = sum(
+        1 for i, v in enumerate(old.values if old else []) if v is not None and i not in rows
+    )
+    values = Counter(str(v) for v in rows.values() if v is not None)
+    name_, known = spec["name"], {str(v) for v in old.values} if old else set()  # said once
+    return {
+        "n": len(rows),
+        "rows": _digest(list(rows.items())),
+        "values": [[[k], c, len(rows)] for k, c in values.most_common()],
+        "quoted": sum(1 for _, q in spec["labels"].values() if q),
+        "changed": changed,
+        "unseen": [t._ids[i] for i, v in rows.items() if v is not None and i not in t._seen],
+        "total": total + sum(values.values()),
+        "undefined": [k for k in values if k not in {*known, *t._means[name_], *spec["means"]}],
+    }
+
+
+NUMBER = re.compile(r"(?<![\w.])[−+-]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)%?")
+
+
+def _finding(t: Table, spec: Spec) -> dict[str, Any]:
+    """Check numeric support, keeping counts separate from percentages."""
+    known: list[float] = []
+    rates: list[float] = []
+
+    def rate(n: int, total: int) -> None:
+        if total:
+            rates.append(100 * n / total)
+
+    def every(value: Any) -> None:
+        """Numbers anywhere in a condition, a group's name or the evidence beside it."""
+        if isinstance(value, dict | list):
+            for item in value.values() if isinstance(value, dict) else value:
+                every(item)
+        elif type(value) in (int, float):
+            known.append(value)
+
+    for step in Journal(t._journal.folder).new():
+        if step["n"] in spec["cites"]:
+            page = step["page"]
+            every([step["spec"].get(k) for k in ("scope", "where", "rule")])
+            every([page.get(k) for k in ("scope", "where", "found")])
+            every([g[0] for g in step["result"].get("groups", [])])
+    for n in spec["cites"]:
+        if n not in t._results:
+            raise QuailError(f"No step #{n}")
+        r = t._results[n]
+        known.extend(v for v in r.values() if type(v) in (int, float))
+        if "of" in r:
+            rate(r["n"], r["of"])
+        if "same" in r:
+            rate(r["same"], r["n"])
+        for _, *numbers in r.get("groups", r.get("values", [])):
+            known.extend(numbers)
+            if len(numbers) == 2:
+                rate(*numbers)
+                rate(numbers[0], r["n"])
+        for _, a, b in r.get("words", []):
+            known.extend((a, b))
+            rate(a, r["n"])
+            rate(b, r["rest"])
+        known.extend(c for _, _, c in r.get("cells", []))
+    loose = []
+    for found in NUMBER.findall(re.sub(r"#\d+", " ", spec["text"])):
+        plain = found.rstrip("%").replace(",", "").replace("−", "-")
+        places = len(plain.partition(".")[2])
+        pool = rates if found.endswith("%") else known
+        if not any(abs(k - float(plain)) <= 0.5 * 10**-places + 1e-9 for k in pool):
+            loose.append(found)
+    return {"loose": loose}
+
+
+PERFORM: dict[str, Callable[[Table, Spec], Spec]] = {
+    "open": _open,
+    "count": _count,
+    "describe": _describe,
+    "read": _read,
+    "terms": _terms,
+    "agree": _agree,
+    "rule": _rule,
+    "label": _label,
+    "finding": _finding,
+    "values": lambda t, spec: {"n": len(rows := _rows(t, spec)), "rows": _digest(rows)},
+}
+
+
+# For the researcher
+
+
+def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, Any]:
+    page: dict[str, Any] = {"say": headline(t, do, spec, result), "code": typed(t, do, spec)}
+    scope, where = spec.get("scope"), spec.get("where")
+    if do == "rule" and is_condition(spec["rule"]):
+        where = spec["rule"]
+    elif do == "rule" and spec["rule"][0] == "pick":
+        page["pick"] = [
+            [value, english(e) if (node := outline(e))["parts"] else node["say"]]
+            for value, e in zip(spec["rule"][1::2], spec["rule"][2::2], strict=True)
+        ]
+    base = t._rows(scope) if scope else range(t._size)
+    if scope:
+        page["scope"] = measured(t, scope, range(t._size))
+    if where:
+        kept = t._rows(scope, where)
+        page["where"] = measured(t, where, base)
+        page["found"] = forms(t, where, kept)
+    marks = [*patterns(t, where), *patterns(t, scope)]
+    if do == "read":
+        page["passages"] = [
+            passage(t, i, marks, 400) | {"show": [t._columns[c].values[i] for c in spec["show"]]}
+            for i in spec["rows"]
+        ]
+    elif do == "label":
+        page["passages"] = [
+            passage(t, t._row(k), [_quote(q)] if q else []) | {"label": v, "quote": bool(q)}
+            for k, (v, q) in list(spec["labels"].items())[:60]
+        ]
+    elif where and do in ("count", "rule", "describe"):
+        kept.sort(key=t._order.__getitem__)
+        if "was" in result:
+            before = set(t._rows(["col", spec["name"]]))
+            page["passages"] = [
+                passage(t, i, marks) | {"moved": direction}
+                for direction, moved in (("in", set(kept) - before), ("out", before - set(kept)))
+                for i in sorted(moved, key=t._order.__getitem__)[:2]
+            ]
+        else:
+            start = (3 * len(t._results)) % max(1, len(kept))
+            page["passages"] = [passage(t, i, marks) for i in (kept[start:] + kept[:start])[:3]]
+        page["near"] = near(t, where, base, marks)
+    if by := spec.get("by"):
+        page["by"] = [english(e) for e in by]
+    return page
+
+
+def measured(t: Table, e: Expr, rows: Iterable[int], node: Any = None) -> dict[str, Any]:
+    """The outline of a condition with the number of rows that meet each part."""
+    node = node or outline(e)
+    rows = list(rows)
+    values = t._values(node["expr"])
+    result: dict[str, Any] = {"say": node["say"], "n": sum(1 for i in rows if values[i] is True)}
+    inner = node["expr"][1] if node["expr"][0] == "not" else node["expr"]
+    if node["parts"]:
+        result["parts"] = [measured(t, p["expr"], rows, p) for p in node["parts"]]
+        if node["expr"][0] == "and":  # how many are left after each condition in turn
+            left = rows
+            for part, shown in zip(node["parts"], result["parts"], strict=True):
+                hits = t._values(part["expr"])
+                left = [i for i in left if hits[i] is True]
+                shown["left"] = len(left)
+    else:
+        notes = []
+        for name in dict.fromkeys(columns(node["expr"])):
+            values_here = t._columns[name].values
+            missing = [i for i in rows if values_here[i] is None]
+            if missing and inner[0] != "blank":
+                n, yes = len(missing), sum(values[i] is True for i in missing)
+                verb = "has" if n == 1 else "have"
+                truth = "false" if not yes else "true" if yes == n else f"true for {yes:,}"
+                notes.append(f"{rows_word(n)} {verb} no {name}: this line is {truth}")
+        if notes:
+            result["blank"] = ". ".join(notes)
+        if inner[0] == "col" and (rule := t._columns[inner[1]].rule):
+            result["means"] = (
+                measured(t, rule, rows) if is_condition(rule) else {"say": english(rule)}
+            )
+    return result
+
+
+def patterns(t: Table, e: Expr | None) -> list[re.Pattern[str]]:
+    """Highlight positive tests on the displayed text, never matches in other fields."""
+    if not e:
+        return []
+    if e[0] == "col":
+        return patterns(t, t._columns[e[1]].rule)
+    if e[0] in ("has", "matches") and e[1] == ["col", t._text]:
+        return [words(*e[2:]) if e[0] == "has" else pattern(e[2])]
+    return [p for part in e[1:] for p in patterns(t, part)] if e[0] in ("and", "or") else []
+
+
+def _quote(text: str) -> re.Pattern[str]:
+    raw = r"\s+".join(map(re.escape, text.split()))
+    return re.compile(re.sub(r"['’]", "['’]", re.sub('[“”"]', '[“”"]', raw)))
+
+
+def _spans(text: str, marks: list[re.Pattern[str]]) -> Iterator[tuple[int, int]]:
+    """Merge sorted matches without counting the same span twice."""
+    streams = ((m.span() for m in p.finditer(text)) for p in marks)
+    return (span for span, _ in groupby(merge(*streams)))
+
+
+def forms(t: Table, e: Expr, rows: list[int]) -> list[list[Any]]:
+    """Counts of distinct matched spans, including zero-width matches."""
+    marks, text = patterns(t, e), t._columns[t._text].values
+    seen: Counter[str] = Counter()
+    if marks:
+        for i in rows:
+            if text[i] is not None:
+                raw = str(text[i])
+                seen.update(raw[a:b].lower() or "(empty match)" for a, b in _spans(raw, marks))
+    return [[w if len(w) <= 100 else w[:99] + "…", n] for w, n in seen.most_common(12)]
+
+
+def near(
+    t: Table, e: Expr, rows: Iterable[int], marks: list[re.Pattern[str]]
+) -> list[dict[str, Any]]:
+    """Rows that fail exactly one of the conditions: where a rule is most worth arguing with."""
+    node = outline(e)
+    if e[0] != "and":
+        return []
+    tests = [t._values(p["expr"]) for p in node["parts"]]
+    missed: list[list[int]] = [[] for _ in tests]
+    for i in rows:
+        fails = [k for k, test in enumerate(tests) if test[i] is not True]
+        if len(fails) == 1:
+            missed[fails[0]].append(i)
+
+    def closest(k: int, found: list[int]) -> int:
+        part = node["parts"][k]["expr"]
+        # Prefer a row that nearly has the wording, such as "bioterrorism" for terror*.
+        terms = [s for s in part[2:] if " " not in s.strip()] if part[0] == "has" else []
+        stems = [s.strip("* ")[:6].lower() for s in terms]
+        text = t._columns[t._text].values
+        related = [i for i in found if any(s in str(text[i]).lower() for s in stems if len(s) > 3)]
+        return min(related or found, key=t._order.__getitem__)
+
+    return [
+        {
+            "fails": k,
+            "n": len(found),
+            "passage": passage(t, closest(k, found), marks),
+        }
+        for k, found in enumerate(missed)
+        if found
+    ]
+
+
+def passage(t: Table, row: int, marks: list[re.Pattern[str]], size: int = 600) -> dict[str, Any]:
+    """Text split so that every second piece is a match."""
+    value = t._columns[t._text].values[row]
+    text = name(value)
+    spans = ((a, b) for a, b in _spans(text, marks if value is not None else []) if b > a)
+    first = next(spans, (0, 0))
+    start = max(0, first[0] - size // 2) if first[0] > size * 0.8 else 0
+    end = min(len(text), start + size)
+    pieces, at = [], start
+    for a, b in chain([first], spans):
+        if a >= end:
+            break
+        if b > at:
+            pieces.extend([text[at:a], text[max(at, a) : min(b, end)]])
+            at = min(b, end)
+    pieces.append(text[at:end])
+    pieces[0] = ("… " if start else "") + pieces[0]
+    pieces[-1] += f" … [{len(text) - end:,} more characters]" if end < len(text) else ""
+    about = [
+        f"{n} {c.values[row]}"
+        for n, c in t._columns.items()
+        if c.origin == "file"
+        and n not in ("id", t._text)
+        and c.values[row] is not None
+        and len(str(c.values[row])) < 40
+    ]
+    return {"id": t._ids[row], "text": pieces, "about": " · ".join(about[:4])}
+
+
+def rows_word(n: int) -> str:
+    return f"{n:,} row{'' if n == 1 else 's'}"
+
+
+def spoken(e: Expr) -> str:
+    """A grouping as people say it; the exact form is in the code beside it."""
+    if e[0] == "step":
+        return f"{english(e[1])}, in steps of {e[2]}"
+    return ("whether " if e[0] != "col" and is_condition(e) else "") + english(e)
+
+
+def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
+    by = " and ".join(map(spoken, spec.get("by", [])))
+    split = f" by {by}" if by else ""
+    match do:
+        case "open":
+            return f"Open {spec['file']}"
+        case "count":
+            return "Count rows" + split
+        case "describe":
+            return f"Summarise {english(spec['value'])}" + split
+        case "read":
+            beside = f", with {spec['around']} either side" if spec["around"] else ""
+            if not spec["chosen"]:
+                return f"Show the agent {rows_word(result['asked'])} it asked for by id{beside}"
+            how = f"ranked by {english(spec['top'])}" if spec["top"] else "drawn at random"
+            again = f", {result['again']} shown before" if result["again"] else ""
+            return f"Show the agent {rows_word(result['asked'])}, {how}{again}{beside}"
+        case "terms":
+            return "Find words that set these rows apart"
+        case "agree":
+            a, b = english(spec["a"]), english(spec["b"])
+            return f"Compare [{a}] with [{b}]"
+        case "rule":
+            verb = "Change the rule" if "was" in result else "Save the rule"
+            tail = "" if is_condition(spec["rule"]) else f": {english(spec['rule'])}"
+            return f"{verb} {say(spec['name'])}{tail}"
+        case "label":
+            return f"Label {rows_word(result['n'])} for {say(spec['name'])}"
+        case "values":
+            return f"Export {', '.join(map(english, spec['what']))} to Python, outside this record"
+        case _:
+            return "Finding"
+
+
+def typed(t: Table, do: str, spec: Spec) -> str:
+    """The code for a step, written from the instruction rather than copied from the agent."""
+    view = "d" + "".join(f"[{code(spec[k])}]" for k in ("scope", "where") if spec.get(k))
+    by = f"by=[{', '.join(code(e) for e in spec.get('by', []))}]" if spec.get("by") else ""
+    match do:
+        case "open":
+            title = f", title={spec['title']!r}" if spec.get("title") else ""
+            return f"d = quail.open({spec['file']!r}{title})"
+        case "rule":
+            return f"{code(['col', spec['name']])} = {code(spec['rule'])}"
+        case "describe":
+            group = f", by={code(spec['by'][0])}" if spec["by"] else ""
+            return f"{view}.describe({code(spec['value'])}{group})"
+        case "terms":
+            return f"{view}.terms({spec['limit']})"
+        case "read":
+            args = [str(spec["limit"] if spec["chosen"] else [t._ids[i] for i in spec["asked"]])]
+            args.extend(map(repr, spec["show"]))
+            if spec["top"]:
+                args.append(f"top={code(spec['top'])}")
+            if spec["full"]:
+                args.append("full=True")
+            if spec["around"]:
+                args.append(f"around={spec['around']}")
+            return f"{view}.read({', '.join(args)})"
+        case "agree":
+            return f"{view}.agree({code(spec['a'])}, {code(spec['b'])})"
+        case "values":
+            return f"{view}.values({', '.join(code(e) for e in spec['what'])})"
+        case "label":
+            return f"d.label({spec['name']!r}, …)"
+        case "finding":
+            return f"d.finding({spec['text']!r})"
+        case _:
+            return f"{view}.{do}({by})"
+
+
+# For the agent
+
+
+def share(n: int, of: int) -> str:
+    if not of:
+        return "–"
+    digits = 3 if 0 < min(n, of - n) * 2000 < of else 1
+    return f"{100 * n / of:.{digits}f}%"
+
+
+def outcome(step: Step) -> Iterator[str]:
+    """The answer in a few words."""
+    spec, r = step["spec"], step["result"]
+    match step["do"]:
+        case "count":
+            yield f"{r['n']:,} of {r['of']:,} rows ({share(r['n'], r['of'])})"
+            if r.get("groups"):
+                yield from _table(spec, r)
+        case "describe":
+            yield f"{english(spec['value'])}: n, mean, median, min, max"
+            for key, *ns in r["groups"]:
+                yield " ".join([*map(name, key), *(f"{x:,}" for x in ns)])
+            if missing := r["n"] - sum(g[1] for g in r["groups"]):
+                yield f"{missing:,} blank or nonnumeric"
+        case "read":
+            again = f", {r['again']} shown before" if r["again"] else ""
+            beside = f" with {spec['around']} either side" if spec["around"] else ""
+            yield f"{r['asked']} of {r['n']:,} rows{beside}{again}, {r['left']:,} still unseen"
+        case "terms":
+            if not r["n"] or not r["rest"]:
+                yield f"No comparison ({r['n']:,} rows vs {r['rest']:,})"
+            else:
+                yield f"Words (3+ characters) by row share here/rest ({r['n']:,}/{r['rest']:,})"
+                yield (
+                    ", ".join(
+                        f"{w} {share(a, r['n'])}/{share(b, r['rest'])}" for w, a, b in r["words"]
+                    )
+                    or "No words cleared the cutoff"
+                )
+        case "agree":
+            same = f"{r['same']:,}/{r['n']:,} agree ({share(r['same'], r['n'])})"
+            kappa = "undefined" if r["kappa"] is None else r["kappa"]
+            omitted = f", {r['unpaired']:,} omitted with one value" if r["unpaired"] else ""
+            yield f"{same}, kappa {kappa}{omitted}"
+            yield f"{english(spec['a'])} | {english(spec['b'])}"
+            for x, y, c in r["cells"][:12]:
+                yield f"{name(x)} | {name(y)} {c:,}"
+            if len(r["cells"]) > 12:
+                yield f"… {len(r['cells']) - 12} more pairs"
+        case "rule":
+            change = f" (was {r['was']:,}: +{r['added']:,} −{r['removed']:,})" if "was" in r else ""
+            yield f"{spec['name']} saved: {r['n']:,} of {r['of']:,} rows{change}"
+            if r.get("groups"):
+                yield ", ".join(f"{name(k[0])} {c:,}" for k, c, _ in r["groups"])
+        case "label":
+            tally = ", ".join(f"{k} {n}" for (k,), n, _ in r["values"][:12])
+            yield f"{spec['name']}: {tally}. {r['quoted']} quoted, {r['total']} labelled in all"
+            if r["undefined"]:
+                yield f'no definition of {", ".join(r["undefined"])}: add means={{"value": "..."}}'
+            if r["changed"]:
+                yield f"{r['changed']} replaced an earlier label"
+            if ids := r["unseen"]:
+                yield f"{len(ids)} never shown by read() to {step['by']}: {', '.join(ids[:5])}"
+        case "finding":
+            yield "finding recorded"
+            if r["loose"]:
+                yield f"note: numbers not in the cited steps: {', '.join(r['loose'])}"
+        case "open":
+            yield f"{r['rows']:,} rows"
+        case "values":
+            yield f"{r['n']:,} rows"
+
+
+def brief(t: Table, step: Step, first: bool = True) -> str:
+    spec, page = step["spec"], step["page"]
+    lines = list(outcome(step))
+    if step["do"] == "read":
+        for row, p in zip(spec["rows"], page["passages"], strict=True):
+            text = name(t._columns[t._text].values[row]) if spec["full"] else "".join(p["text"])
+            lines.append(" | ".join([p["id"], *map(name, p["show"]), " ".join(text.split())]))
+    if first and (where := spec.get("where") or spec.get("rule")):
+        if page.get("found"):
+            found = [f"{' '.join(w.split())[:64]} {n}" for w, n in page["found"][:8]]
+            lines.append("uses: " + ", ".join(found) + (", …" if len(page["found"]) > 8 else ""))
+        lines.extend(dict.fromkeys(_doubts(t, where, page.get("where"))))
+    return f"#{step['n']} " + "\n".join(lines)
+
+
+def _table(spec: Spec, r: Spec) -> Iterator[str]:
+    by, basis = list(map(english, spec["by"])), r["share_of"]
+    groups = [g for g in r["groups"] if g[1]]
+    of_what = "% of " + ("all rows in each group" if basis == "group" else f"matches per {by[0]}")
+    lines, label = [], " | ".join(by)
+    if len(by) == 1:
+        mix = f" | share of these {r['n']:,}" if spec["where"] else ""
+        yield f"{label}: rows{mix}" + (" | rate in the group" if basis == "group" else "")
+        for (k,), n, of in groups:
+            mix = f" | {share(n, r['n'])}" if spec["where"] else ""
+            rate = f" | {share(n, of)} of {of:,}" if basis == "group" else ""
+            lines.append(f"{name(k)} {n:,}{mix}{rate}")
+    elif len(by) == 2 and len({g[0][1] for g in groups}) <= 8:
+        cells = {tuple(k): f"{n:,}/{of:,} {share(n, of)}" for k, n, of in r["groups"]}
+        first: Counter[Any] = Counter()
+        second: Counter[Any] = Counter()
+        for (x, y), n, _ in groups:
+            first[x] += n
+            second[y] += n
+        cols = [y for y, _ in second.most_common()]
+        yield " | ".join([by[0], *map(name, cols)]) + f" ({of_what})"
+        for x in sorted(first, key=lambda x: _in_order((x,), first[x])):
+            lines.append(" | ".join([name(x), *(cells.get((x, y), "–") for y in cols)]))
+    else:
+        yield f"{label}: {of_what}"
+        for key, n, of in groups:
+            lines.append(f"{' | '.join(map(name, key))} {n:,}/{of:,} {share(n, of)}")
+    yield from lines[:40]
+    if len(lines) > 40:
+        yield f"… {len(lines) - 40} more groups"
+    shown = {g[0][0] for g in groups}
+    if none := [name(k) for k in dict.fromkeys(g[0][0] for g in r["groups"]) if k not in shown]:
+        yield f"none in {len(none)} more: {', '.join(none[:6])}" + (", …" if len(none) > 6 else "")
+
+
+def name(value: Any) -> str:
+    return BLANK if value is None else str(value)
+
+
+def _doubts(t: Table, e: Expr, node: dict[str, Any] | None) -> Iterator[str]:
+    """Cheap signs that a condition does not mean what was intended."""
+    if e[0] in ("eq", "isin") and e[1][0] == "col":
+        have = {v for v in t._values(e[1]) if v is not None}
+        for wanted in e[2:]:
+            if not isinstance(wanted, list) and wanted not in have:
+                close = (
+                    get_close_matches(str(wanted), map(str, have), 1, 0.5)
+                    if len(have) < 5000
+                    else []
+                )
+                yield f"note: no row has {english(e[1])} {say(wanted)}" + (
+                    f"; closest is {say(close[0])}" if close else ""
+                )
+    for part in e[1:]:
+        if isinstance(part, list):
+            yield from _doubts(t, part, None)
+
+    def blanks(n: dict[str, Any]) -> Iterator[str]:
+        if "blank" in n:
+            yield f"note: {n['blank']}"
+        for p in n.get("parts", []):
+            yield from blanks(p)
+
+    if node:
+        yield from blanks(node)
+
+
+def history(t: Table, last: int) -> str:
+    lines = []
+    for s in deque(Journal(t._journal.folder).new(), maxlen=last):
+        r = s["result"]
+        summary = s["page"]["say"]
+        if s["do"] == "finding":
+            summary = s["spec"]["text"]
+        elif s["do"] != "read" and "n" in r:
+            summary += f": {r['n']:,}" + (f" of {r['of']:,}" if "of" in r else "")
+        lines.append(f"#{s['n']} [{s['by']}] {' '.join(summary.split())}")
+    return "\n".join(lines)
+
+
+def profile(t: Table) -> str:
+    """Handoff, without disclosing the distribution of another coder's labels."""
+    t._sync()
+    lines = [f"{t._path.name}: {t._size:,} rows. {t._journal.folder.name}/watch.html"]
+    authors: defaultdict[str, dict[str, str]] = defaultdict(dict)
+    findings = []
+    for s in Journal(t._journal.folder).new():
+        if s["do"] == "label":
+            authors[s["spec"]["name"]].update(dict.fromkeys(s["spec"]["labels"], s["by"]))
+        if s["do"] == "finding":
+            findings.append(f"#{s['n']} {s['spec']['text']}")
+    if t._repeated:
+        lines.append(f"note: {t._repeated} repeated ids, disambiguated with suffixes")
+    for col, column in t._columns.items():
+        if column.rule:
+            lines.append(f"{col} [rule]: {english(column.rule)}")
+            continue
+        have = [v for v in column.values if v is not None]
+        if column.origin == "supplied":
+            by = {
+                authors[col][k] for k, v in zip(t._ids, column.values, strict=True) if v is not None
+            }
+            who = " by " + ", ".join(sorted(by)) if by else ""
+            lines.append(f"{col}: {rows_word(len(have))} labelled{who}")
+            continue
+        distinct = Counter(have)
+        blank = f", {t._size - len(have):,} blank" if len(have) < t._size else ""
+        if col == t._text and have:
+            median = statistics.median(len(str(v).split()) for v in have)
+            about = f"main text, median {median:g} words"
+        elif len(distinct) <= 1:
+            about = name(next(iter(distinct), None))
+        elif isinstance(have[0], (int, float)):
+            about = f"{min(have)} to {max(have)}"
+        elif len(distinct) == len(have):
+            about = f"distinct, {have[0]} to {have[-1]}"
+        else:
+            top = ", ".join(f"{str(k)[:40]} {n:,}" for k, n in distinct.most_common(4))
+            about = f"{len(distinct)} values: {top}" + (", …" if len(distinct) > 4 else "")
+        lines.append(f"{col}: {about}{blank}")
+    return "\n".join(lines + findings)
