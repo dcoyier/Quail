@@ -336,7 +336,7 @@ function rule(s, r) {
     return [soft("First match wins. " + N(r.of - r.n) + " left blank."),
       table(s, columns, s.page.pick, ([v, why]) => measured ? [v, why, N(counts.get(name(v)) ?? 0)] : [v, why])];
   }
-  if ("was" in r) return p(count(r.added, "row") + " added, " + N(r.removed) + " removed.");
+  if ("was" in r) return p(count(r.added, "row") + " added, " + N(r.removed) + " removed compared with the rule from ", link(s.previous), ".");
   if (r.groups) return table(s, ["Value", "Rows"], r.groups, ([[k], n]) => [name(k), N(n)]);
 }
 
@@ -393,10 +393,11 @@ function passage(s, q, i) {
   const links = s.result.sources?.[q.id].map(n => reference(s, n, q.id, true));
   const target = (s.do === "read" || s.do === "label") && {id: "step-" + s.n + "-row-" + (i + 1), tabIndex: -1};
   const origin = target && el("span", {className: "origin"}, "Step " + s.n + " · ");
-  const meaning = q.meaning && el("span", {className: "meaning"}, q.meaning);
+  const meaning = s.do === "read" && q.text.length > 1 ? "The highlight shows what the search matched." : q.meaning;
   return el("figure", target,
     el("blockquote", {dir: "auto"}, q.text.map((t, j) => j % 2 ? el("mark", {}, t) : t)),
-    el("figcaption", {}, origin, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links, meaning));
+    el("figcaption", {}, origin, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links,
+      meaning && el("span", {className: "meaning"}, meaning)));
 }
 function proof(s) {
   const {found, near, passages = [], where, scope, code} = s.page, r = s.result;
@@ -422,7 +423,8 @@ function proof(s) {
   if (code) out.push(el("code", {}, code));
   const rest = passages.length - start, noun = {read: "more row", label: "labelled row"}[s.do] || "example";
   const what = [rest > 0 && count(rest, noun), near?.length > 0 && count(near.length, "excluded example")].filter(Boolean);
-  const title = what.length ? "Evidence · " + what.join(" and ") : s.do === "open" ? "Source details" : "How this was done";
+  const title = passages.some(q => q.moved) ? "See what changed" : what.length ? "Evidence · " + what.join(" and ") :
+    s.do === "open" ? "Source details" : "How this was done";
   return el("details", {}, el("summary", {}, title), out);
 }
 function render(s) {
@@ -517,6 +519,7 @@ function note(s) {
   const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
   if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) :
       redefined || s.result.changed > 0 || s.result.total !== b.last.result.total)) b.moved = s.n;
+  s.previous = b.last?.n;
   Object.assign(b.means, means); b.last = s; book.set(key, b);
   // Capture each definition when the label was assigned, before a later edit changes it.
   for (const q of s.page.passages || []) if (q.label != null) q.meaning = b.means[name(q.label)];
