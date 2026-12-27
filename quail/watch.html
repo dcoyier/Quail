@@ -343,7 +343,11 @@ function rule(s, r) {
 const of = r => r.n === r.of ? count(r.n, "row") : [N(r.n), " ", small("of " + N(r.of))];
 const result = {
   open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"),
-  read: r => [N(r.asked), " ", small("of " + N(r.n))], terms: r => count(r.n, "row"),
+  read: (r, s) => [
+    s.spec.chosen && r.asked < r.n ? [N(r.asked), " ", small("of " + N(r.n))] : count(r.asked, "row"),
+    r.ids.length > r.asked && small(" + " + N(r.ids.length - r.asked) + " for context")
+  ],
+  terms: r => count(r.n, "row"),
   agree: r => r.n ? [pct(r.same, r.n), " ", small(N(r.same) + " of " + N(r.n) + " agree")] : "No paired rows",
   rule: r => [of(r), "was" in r && small(" (was " + N(r.was) + ")")], values: r => count(r.n, "row"),
 };
@@ -351,7 +355,7 @@ const answer = {
   open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file. Suffixes such as ~2 distinguish them."),
   count: (s, r) => r.groups && groups(s, r), rule,
   read: (s, r) => [
-    r.left > 0 && soft(count(r.left, "matching row") + " not yet returned" + (s.spec.full ? " in full." : ".")),
+    s.spec.chosen && r.left > 0 && soft(count(r.left, "matching row") + " not yet returned" + (s.spec.full ? " in full." : ".")),
     r.clipped?.length > 0 && soft(count(r.clipped.length, "row") + " shown only in part."),
     s.page.passages.slice(0, first(s)).map((q, i) => passage(s, q, i))
   ],
@@ -438,14 +442,14 @@ function proof(s) {
   return el("details", {}, el("summary", {}, title), out);
 }
 function render(s) {
-  const {scope, where, say, value} = s.page;
+  const {scope, where, say, value} = s.page, base = scope?.n ?? total();
   return el("li", {className: "step", tabIndex: -1, id: "step-" + s.n},
     el("div", {className: "head"},
       el("h3", {id: "title-" + s.n}, el("span", {className: "no"}, "Step ", s.n), " ", say),
-      result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
+      result[s.do] && el("span", {className: "result"}, result[s.do](s.result, s))),
     (scope || where) && el("div", {className: "test"},
       scope && condition(scope, total(), total(), "Scope ·"),
-      where && condition(where, scope?.n ?? total())),
+      where && condition(where, base, s.do === "read" ? base : null)),
     s.page.warnings?.map(w => check(w)),
     value && p(value), answer[s.do]?.(s, s.result),
     s.stale = el("p", {hidden: true}), proof(s), byline(s));

@@ -650,7 +650,13 @@ def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
         case "describe":
             return f"Summarise {english(spec['value'])}" + split
         case "read":
-            beside = f", with {spec['around']} either side" if spec["around"] else ""
+            beside = ""
+            if k := spec["around"]:
+                beside = (
+                    f", with {k} either side"
+                    if t._legacy
+                    else f", with up to {rows_word(k)} on each side"
+                )
             if not t._legacy:
                 if not spec["chosen"]:
                     return "Read by ID" + beside
@@ -764,8 +770,11 @@ def outcome(step: Step) -> Iterator[str]:
             # Neighbours can make the number previously returned exceed the number requested.
             shown = f" of {len(r['ids'])}" if beside else ""
             again = f", {r['again']}{shown} shown before" if r["again"] else ""
-            left = "not yet returned in full" if spec["full"] else "left"
-            yield f"{r['asked']} of {r['n']:,} rows{beside}{again}, {r['left']:,} {left}"
+            line = f"{r['asked']} of {r['n']:,} rows{beside}{again}"
+            if spec["chosen"] and (spec["full"] or r["asked"] < r["n"]):
+                left = "not yet returned in full" if spec["full"] else "left"
+                line += f", {r['left']:,} {left}"
+            yield line
             if clipped := r.get("clipped"):
                 yield f"{len(clipped)} clipped. Use read([id], full=True) for the rest"
         case "terms":
