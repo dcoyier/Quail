@@ -60,6 +60,8 @@ class Journal:
                 raise QuailError(f"Broken journal at step {self.last + 1}") from exc
             if not isinstance(step, dict) or step.get("n") != self.last + 1:
                 raise QuailError(f"Expected step {self.last + 1}")
+            if step.get("v", 1) not in (1, 2):
+                raise QuailError(f"Unknown journal version at step {self.last + 1}")
             self.offset += len(line)
             self.last += 1
             yield step
@@ -78,6 +80,7 @@ class Journal:
 
     def append(self, stream: BinaryIO, step: Step) -> Step:
         step = {
+            "v": 2,
             "n": self.last + 1,
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
             **step,

@@ -226,6 +226,7 @@ class Result:
 
 class Table(View):
     _repeated = 0
+    _legacy = False  # only when reproducing a step from the first viewer
 
     def __init__(self, path: str | Path, title: str | None = None) -> None:
         source = Path(path).expanduser().resolve()
@@ -529,6 +530,7 @@ def replay(source: Path) -> Iterator[tuple[Step, str | None]]:
     keys = ("result", "spec", "page")
     for step in journal.new():
         table._agent = step["by"]
+        table._legacy = step.get("v", 1) == 1
         do, spec, n = step["do"], step["spec"].copy(), step["n"]
         if n == 1 and do != "open":
             raise QuailError("Journal has no initial source fingerprint")

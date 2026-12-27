@@ -72,21 +72,38 @@ def _open(t: Table, spec: Spec) -> dict[str, Any]:
     return {"rows": t._size, "columns": list(t._columns), "repeated_ids": t._repeated}
 
 
+def _inputs(t: Table, e: Expr) -> Iterator[str]:
+    """Follow saved expressions back to their source fields or assigned categories."""
+    for name in columns(e):
+        rule = t._columns[name].rule
+        if rule and rule[0] != "pick":
+            yield from _inputs(t, rule)
+        else:
+            yield name
+
+
 def _count(t: Table, spec: Spec) -> dict[str, Any]:
     rows, scope = _rows(t, spec), t._rows(spec["scope"])
     result: Spec = {"n": len(rows), "of": len(scope)}
     base = {}
     if by := spec["by"]:
         inside = _groups(t, by, rows)
-        # Columns from the file split the scope, so each group has a rate. Labels and rules
-        # describe the rows, so their groups are shares of the matches. So are groups that the
-        # condition itself settles, where every rate would read 100%.
-        used = {c for e in by for c in columns(e)}
-        ours = any(t._columns[c].origin != "file" for c in used)
-        base = _groups(t, by, scope) if spec["where"] and not ours else inside
-        settled = all(len(v) == len(base[k]) for k, v in inside.items())
-        grouped = base is not inside and not (settled and used & set(columns(spec["where"])))
-        base = base if grouped else inside
+        # Compare rates across source groups. Break down the matches for annotations
+        # and for conditions fully determined by the group keys. The same expression
+        # must have the same denominator when named or when the observed counts change.
+        where = spec["where"]
+        if t._legacy:  # Reproduce the original, data-dependent choice of denominator.
+            used = {c for e in by for c in columns(e)}
+            assigned = any(t._columns[c].origin != "file" for c in used)
+            base = _groups(t, by, scope) if where and not assigned else inside
+            settled = all(len(v) == len(base[k]) for k, v in inside.items())
+            grouped = base is not inside and not (settled and used & set(columns(where)))
+            base = base if grouped else inside
+        else:
+            assigned = any(t._columns[c].origin != "file" for e in by for c in _inputs(t, e))
+            keys = {e[1] for e in by if e[0] == "col" and t._columns[e[1]].origin == "file"}
+            grouped = where and not assigned and not set(_inputs(t, where)) <= keys
+            base = _groups(t, by, scope) if grouped else inside
         result["share_of"] = "group" if grouped else "first" if len(by) > 1 else "all"
         totals: Counter[Any] = Counter()
         for key, members in inside.items():

@@ -216,6 +216,23 @@ def test_word_shares(source: Path) -> None:
     verify(source)
 
 
+def test_group_denominators_do_not_depend_on_naming(source: Path) -> None:
+    d = quail.open(source)
+    d.team = d.party.lower()
+    d.climate = d.text.has("clim*")
+    d.just_a = d.party == "A"
+    inline = d[d.text.has("clim*")].count(by=d.party.lower())
+    saved = d[d.climate].count(by="team")
+    assert saved.step["result"] == inline.step["result"]
+    assert saved["a"] == (2, 5)
+    assert (
+        d[d.just_a].count(by="party").step["result"]
+        == d[d.party == "A"].count(by="party").step["result"]
+    )
+    assert d[(d.party == "A") & ~d.text.blank()].count(by="party")["B"] == (0, 1)
+    verify(source)
+
+
 def test_rule_changes_and_membership(source: Path) -> None:
     d = quail.open(source)
     d.tax = d.text.has("tax*")
