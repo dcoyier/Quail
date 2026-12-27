@@ -34,6 +34,22 @@ def encoded(value: object) -> str:
     return json.dumps(value, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
+def _summary(step: Step) -> str:
+    """Keep the quoted evidence readable in previews that disable scripts."""
+    text = escape(step["spec"]["text"])
+    if loose := step["result"]["loose"]:
+        text += f'<p class="check">Unmatched figures · {escape(", ".join(loose))}</p>'
+    for q in step["page"].get("passages", []):
+        quote = "".join(
+            f"<mark>{escape(t)}</mark>" if i % 2 else escape(t) for i, t in enumerate(q["text"])
+        )
+        text += (
+            f'<figure><blockquote dir="auto">{quote}</blockquote>'
+            f"<figcaption>Row {escape(q['id'])}</figcaption></figure>"
+        )
+    return f"<li>{text}</li>"
+
+
 def parse(line: bytes, n: int) -> Step:
     line = line.rstrip(b"\r\n")
     if not line.startswith(b"quail(") or not line.endswith(b");"):
@@ -147,9 +163,7 @@ class Journal:
         """Use the live template with an embedded snapshot and a plain-text fallback."""
         study = steps[0]["spec"]
         title = escape(study.get("title") or study["file"])
-        summary = "".join(
-            f"<li>{escape(s['spec']['text'])}</li>" for s in steps if s["do"] == "finding"
-        )
+        summary = "".join(_summary(s) for s in steps if s["do"] == "finding")
         snapshot = f"<h1>{title}</h1><ol>{summary}</ol>{SNAPSHOT}{encoded(steps)}</script>"
         page = self.folder / "report.html"
         template = PAGE.read_text(encoding="utf-8")

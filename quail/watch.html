@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- journal.js is a program. This policy lets it run but gives it nowhere to send anything. -->
+<!-- Only the live viewer loads a sibling journal.js. Use it with a trusted journal. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Quail</title>
 <style>
@@ -35,13 +35,12 @@ nav a[aria-current]{color:var(--link);box-shadow:inset 0 -2px var(--link)}
 nav a:first-child{margin-right:auto;display:flex;align-items:center;gap:.4rem;font:600 1rem system-ui,sans-serif;color:var(--fg);letter-spacing:-.025em}
 nav svg{width:.95rem;height:auto}
 section{margin-top:2.2rem}
-#findings{list-style:none}
-#fallback ol{padding-left:1.35rem}
-#fallback li+li,#fallback p{margin-top:.65rem}
+#findings,#fallback ol{list-style:none}
+#fallback>p{color:var(--soft);margin-top:1.5rem}
 #findings li{font-size:1.05rem;line-height:1.64;text-wrap:pretty}
-#findings li+li{margin-top:1.1rem}
+#findings li+li,#fallback li+li{margin-top:1.1rem}
 #findings details{margin-top:.25rem}
-#findings figure{margin:.5rem 0 .9rem}
+#findings figure,#fallback figure{margin:.5rem 0 .9rem}
 #findings mark{color:var(--fg);background:linear-gradient(transparent 76%,var(--match) 76%)}
 #findings blockquote{color:var(--soft)}
 .ref{white-space:nowrap;text-decoration:none;font-size:.82rem;font-weight:600;vertical-align:.09em;padding:.2rem .32rem;border-radius:.25rem;background:var(--tint)}
@@ -141,7 +140,7 @@ code{display:block;padding:.7rem 1rem;background:color-mix(in srgb,var(--fg) 4%,
 <body>
 <div id="fallback">
 <!-- snapshot -->
-<p>Open this file in a browser with JavaScript enabled to review the evidence and any warnings.</p>
+<p>Open this file in a browser with JavaScript enabled to follow citations, review the steps and see all warnings.</p>
 </div>
 <div id="viewer" hidden>
 <a class="vh" href="#steps">Skip to the steps</a>
