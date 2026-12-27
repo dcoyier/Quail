@@ -225,9 +225,7 @@ class Result:
         self._table, self.step, self._first = table, step, first
 
     def __repr__(self) -> str:
-        # Recalling a step includes its original instruction, never fresh guesses about the data.
-        code = f"{self.step['page']['code']}\n" if self._first is None else ""
-        return code + brief(self._table, self.step, bool(self._first))
+        return brief(self._table, self.step, self._first)
 
     @property
     def n(self) -> int:

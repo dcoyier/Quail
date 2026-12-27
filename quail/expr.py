@@ -294,12 +294,15 @@ def outline(e: list[Any]) -> dict[str, Any]:
     return {"say": text, "expr": e, "parts": [outline(p) for p in parts]}
 
 
-def columns(e: list[Any]) -> Iterator[str]:
-    if e[0] == "col":
-        yield e[1]
+def walk(e: list[Any]) -> Iterator[list[Any]]:
+    yield e
     for part in e[1:]:
         if isinstance(part, list):
-            yield from columns(part)
+            yield from walk(part)
+
+
+def columns(e: list[Any]) -> Iterator[str]:
+    return (part[1] for part in walk(e) if part[0] == "col")
 
 
 def is_condition(e: list[Any]) -> bool:

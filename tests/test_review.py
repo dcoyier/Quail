@@ -93,3 +93,17 @@ def test_small_nonzero_values_and_exact_endpoints(tmp_path: Path) -> None:
     assert not d.step(4).step["result"]["loose"]
     assert d.describe("x")[()].mean == pytest.approx(0.1 / 4001)
     assert d.report().exists()
+
+
+def test_mention_counts_stay_distinct_from_rows(tmp_path: Path) -> None:
+    d = study(tmp_path, "text\nnot good\nnot good but good overall\nbad\n")
+    r = d[d.text.has("good")].count()
+    assert "2/3 rows" in str(r) and "good 3" not in str(r)
+    assert r.step["page"]["found"] == [["good", 3]]
+    assert "good 3" in str(d[d.text.matches("goo.")].count())
+    d.good = d.text.hits("good") > d.text.hits("not good")
+    r = d[d.good].read()
+    assert r.ids == ["2"]
+    assert r.step["page"]["found"] == [["good", 2], ["not good", 1]]
+    d.finding("Mixed wording [#5]", quotes={2: "good overall"})
+    assert str(d.step(6)) == "#6 Mixed wording [#5]\n2 | good overall"

@@ -27,6 +27,7 @@ from quail.expr import (
     outline,
     pattern,
     say,
+    walk,
     words,
 )
 from quail.journal import Journal, Step
@@ -479,9 +480,11 @@ def patterns(t: Table, e: Expr | None) -> list[re.Pattern[str]]:
         return []
     if e[0] == "col":
         return patterns(t, t._columns[e[1]].rule)
-    if e[0] in ("has", "matches") and e[1] == ["col", t._text]:
-        return [words(*e[2:]) if e[0] == "has" else pattern(e[2])]
-    return [p for part in e[1:] for p in patterns(t, part)] if e[0] in ("and", "or") else []
+    if e[0] in ("has", "matches", "hits") and e[1] == ["col", t._text]:
+        return [pattern(e[2]) if e[0] == "matches" else words(*e[2:])]
+    if e[0] in ("and", "or") or (not t._legacy and e[0] in ("eq", "gt", "ge", "lt", "le")):
+        return [p for a in e[1:] if isinstance(a, list) for p in patterns(t, a)]
+    return []
 
 
 def _quote(text: str) -> re.Pattern[str]:
@@ -706,7 +709,7 @@ def outcome(step: Step) -> Iterator[str]:
     spec, r = step["spec"], step["result"]
     match step["do"]:
         case "count":
-            yield f"{r['n']:,} of {r['of']:,} rows ({share(r['n'], r['of'])})"
+            yield f"{r['n']:,}/{r['of']:,} rows ({share(r['n'], r['of'])})"
             if r.get("groups"):
                 yield from _table(spec, r)
         case "describe":
@@ -720,11 +723,8 @@ def outcome(step: Step) -> Iterator[str]:
         case "read":
             again = f", {r['again']} shown before" if r["again"] else ""
             beside = f" with {spec['around']} either side" if spec["around"] else ""
-            full = " in full" if spec["full"] else ""
-            yield (
-                f"{r['asked']} of {r['n']:,} rows{beside}{again}, "
-                f"{r['left']:,} not yet returned{full}"
-            )
+            left = "not yet returned in full" if spec["full"] else "left"
+            yield f"{r['asked']} of {r['n']:,} rows{beside}{again}, {r['left']:,} {left}"
             if clipped := r.get("clipped"):
                 yield f"{len(clipped)} clipped. Use read([id], full=True) for the rest"
         case "terms":
@@ -751,7 +751,7 @@ def outcome(step: Step) -> Iterator[str]:
                 yield f"… {len(r['cells']) - 12} more pairs"
         case "rule":
             change = f" (was {r['was']:,}: +{r['added']:,} −{r['removed']:,})" if "was" in r else ""
-            yield f"{spec['name']} saved: {r['n']:,} of {r['of']:,} rows{change}"
+            yield f"{spec['name']} {r['n']:,}/{r['of']:,} rows{change}"
             if r.get("groups"):
                 groups = r["groups"]
                 more = f", … {len(groups) - 12} more" if len(groups) > 12 else ""
@@ -766,7 +766,7 @@ def outcome(step: Step) -> Iterator[str]:
             if ids := r["unseen"]:
                 yield f"{len(ids)} never shown by read() to {step['by']}: {', '.join(ids[:5])}"
         case "finding":
-            yield "finding recorded"
+            yield "saved"
             if r["loose"]:
                 yield f"note: numbers not in the cited steps: {', '.join(r['loose'])}"
         case "open":
@@ -775,7 +775,7 @@ def outcome(step: Step) -> Iterator[str]:
             yield f"{r['n']:,} rows"
 
 
-def brief(t: Table, step: Step, first: bool = True) -> str:
+def brief(t: Table, step: Step, first: bool | None) -> str:
     spec, page = step["spec"], step["page"]
     lines = list(outcome(step))
     if step["do"] == "read":
@@ -787,14 +787,25 @@ def brief(t: Table, step: Step, first: bool = True) -> str:
                 " | ".join([prefix + p["id"], *map(name, p["show"]), " ".join(text.split())])
             )
     if first and (where := spec.get("where") or spec.get("rule")):
-        if page.get("found"):
+        # Literal matches repeat the request. Wildcards and regexes can surprise the analyst.
+        if page.get("found") and any(
+            a[0] == "matches" or a[0] in ("has", "hits") and any("*" in w for w in a[2:])
+            for a in walk(where)
+        ):
             found = [f"{' '.join(w.split())[:64]} {n}" for w, n in page["found"][:8]]
             lines.append("uses: " + ", ".join(found) + (", …" if len(page["found"]) > 8 else ""))
         lines.extend(
             dict.fromkeys(_doubts(t, where, None if page.get("warnings") else page.get("where")))
         )
     lines.extend(page.get("warnings", []))
-    return f"#{step['n']} " + "\n".join(lines)
+    code = ""
+    if first is None:  # Recall the saved instruction without another journal entry.
+        if step["do"] == "finding":
+            lines[0] = spec["text"]
+            lines.extend(f"{k} | {q}" for k, q in spec.get("quotes", {}).items())
+        else:
+            code = page["code"] + "\n"
+    return f"{code}#{step['n']} " + "\n".join(lines)
 
 
 def _table(spec: Spec, r: Spec) -> Iterator[str]:
