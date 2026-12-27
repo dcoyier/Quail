@@ -217,8 +217,12 @@ def _agree(t: Table, spec: Spec) -> dict[str, Any]:
     for (x, y), c in cells.items():
         left[x] += c
         right[y] += c
-    chance = sum(left[k] * right[k] for k in left) / (n * n) if n else 1
-    kappa = None if chance == 1 else round((same / n - chance) / (1 - chance), 3)
+    # Keep the marginal totals exact until the final division.
+    expected = sum(left[k] * right[k] for k in left)
+    kappa = (same * n - expected) / (n * n - expected) if expected < n * n else None
+    if t._legacy and kappa is not None:
+        chance = expected / (n * n)
+        kappa = round((same / n - chance) / (1 - chance), 3)
     table = sorted(([x, y, c] for (x, y), c in cells.items()), key=lambda r: (-r[2], str(r[:2])))
     omitted = sum((x is None) != (y is None) for x, y in pairs)
     result = {"n": n, "same": same, "kappa": kappa, "cells": table, "unpaired": omitted}
@@ -763,7 +767,9 @@ def outcome(step: Step) -> Iterator[str]:
                 )
         case "agree":
             same = f"{r['same']:,}/{r['n']:,} agree ({share(r['same'], r['n'])})"
-            kappa = "undefined" if r["kappa"] is None else r["kappa"]
+            kappa = "undefined" if r["kappa"] is None else f"{r['kappa']:.4g}"
+            if kappa == "1" and r["same"] < r["n"]:
+                kappa = ">0.999"  # older journals rounded to three decimal places
             omitted = f", {r['unpaired']:,} omitted with one value" if r["unpaired"] else ""
             neither = f", {r['neither']:,} with neither value" if "neither" in r else ""
             yield f"{same}, kappa {kappa}{omitted}{neither}"

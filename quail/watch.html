@@ -367,13 +367,17 @@ const answer = {
     return [missing > 0 && soft(count(missing, "blank or nonnumeric value") + " omitted."),
       table(s, headers, r.groups, ([k, n, ...v]) => [k.map(name).join(", ") || "All", ...v.map(N), N(n)])];
   },
-  agree: (s, r) => [
-    r.kappa !== null && p("Kappa " + r.kappa, small("  0 is chance, 1 is perfect")),
-    r.unpaired > 0 && check(count(r.unpaired, "row") + " left out, with only one answer"),
-    r.neither > 0 && soft(count(r.neither, "row") + " omitted because both answers are blank."),
-    table(s, ["Answers", "Rows", "Share"], r.cells, ([a, b, n]) =>
-      [a === b ? "Both " + name(a) : "First " + name(a) + ", second " + name(b), N(n), pct(n, r.n)])
-  ],
+  agree: (s, r) => {
+    const k = r.kappa === null ? null : Number(r.kappa.toPrecision(4));
+    return [
+      k !== null && p("Cohen’s kappa ", k === 1 && r.same < r.n ? ">0.999" : k),
+      k === null && r.n > 0 && soft("Every pair has the same answer. Cohen’s kappa is undefined."),
+      r.unpaired > 0 && check(count(r.unpaired, "row") + " omitted with only one rating."),
+      r.neither > 0 && soft(count(r.neither, "row") + " omitted with neither rating."),
+      table(s, ["Answers", "Rows", "Share"], r.cells, ([a, b, n]) =>
+        [a === b ? "Both " + name(a) : "First " + name(a) + ", second " + name(b), N(n), pct(n, r.n)])
+    ];
+  },
   label: (s, r) => [
     p(r.values.slice(0, 8).map(([[k], n]) => name(k) + " (" + N(n) + ")").join(", "),
       r.values.length > 8 && ", " + N(r.values.length - 8) + " more"),
