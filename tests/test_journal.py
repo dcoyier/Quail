@@ -429,6 +429,7 @@ def test_numeric_looking_responses_are_verbatim(source: Path) -> None:
 def test_resume_preserves_the_study_and_selected_fields(source: Path) -> None:
     source.write_text("id,comment,email\na,Bus late,private@example.org\n")
     d = quail.open(source, text="comment")
+    assert "private@example.org" not in str(d)
     d.late = d.comment.has("late")
     read = d.read(["a"])
     d.label("issue", {"a": ("delay", "Bus late")})

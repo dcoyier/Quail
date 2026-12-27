@@ -933,19 +933,18 @@ def profile(t: Table) -> str:
             lines.append(f"{col}: {rows_word(len(have))} labelled{who}")
             lines.extend(f"  {v} = {meaning}" for v, meaning in t._means[col].items())
             continue
-        distinct = Counter(have)
+        # Describe source fields without quoting unrelated free text or IDs into the chat.
         blank = f", {t._size - len(have):,} blank" if len(have) < t._size else ""
-        if col == t._text and have:
-            median = statistics.median(len(str(v).split()) for v in have)
-            about = f"main text, median {median:g} words"
-        elif len(distinct) <= 1:
-            about = name(next(iter(distinct), None))
-        elif isinstance(have[0], (int, float)):
+        if col == t._text:
+            about = "main text"
+            if have:
+                median = statistics.median(len(str(v).split()) for v in have)
+                about += f", median {median:g} words"
+        elif have and col != "id" and isinstance(have[0], (int, float)):
             about = f"{min(have)} to {max(have)}"
-        elif len(distinct) == len(have):
-            about = f"distinct, {have[0]} to {have[-1]}"
         else:
-            top = ", ".join(f"{str(k)[:40]} {n:,}" for k, n in distinct.most_common(4))
-            about = f"{len(distinct)} values: {top}" + (", …" if len(distinct) > 4 else "")
+            n = len(set(have))
+            kind = "ID" if col == "id" else "text value"
+            about = f"{n:,} distinct {kind}" + ("s" if n != 1 else "")
         lines.append(f"{col}: {about}{blank}")
     return "\n".join(lines + findings)
