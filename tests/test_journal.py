@@ -421,3 +421,19 @@ def test_shortened_log(source: Path) -> None:
     with pytest.raises(quail.QuailError, match="shortened"):
         d.count()
     assert log.read_bytes() == first
+
+
+def test_broken_first_step_cannot_resume(source: Path) -> None:
+    d = quail.open(source)
+    d.label("tone", {"a": "critical"})
+    log = d._journal.path
+    original = log.read_bytes()
+    for before, after in [
+        (b'"do":"open"', b'"do":"opne"'),
+        (b'"spec":', b'"spce":'),
+        (b'"n":1', b'"n":true'),
+    ]:
+        log.write_bytes(original.replace(before, after, 1))
+        with pytest.raises(quail.QuailError):
+            quail.open(source)
+        verify(source, False)

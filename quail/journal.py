@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from html import escape
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, BinaryIO
 
 from quail.expr import QuailError
@@ -40,9 +41,16 @@ def parse(line: bytes, n: int) -> Step:
         step = json.loads(line[6:-2])
     except ValueError as exc:
         raise QuailError(f"Broken journal at step {n}") from exc
-    if not isinstance(step, dict) or step.get("n") != n:
+    if not isinstance(step, dict) or type(step.get("n")) is not int or step["n"] != n:
         raise QuailError(f"Expected step {n}")
-    if step.get("v", 1) not in (1, 2):
+    if any(not isinstance(step.get(k), dict) for k in ("spec", "result", "page")) or any(
+        not isinstance(step.get(k), str) for k in ("at", "by", "do")
+    ):
+        raise QuailError(f"Broken journal at step {n}")
+    if n == 1 and (step["do"] != "open" or "hash" not in step["spec"]):
+        raise QuailError("Journal has no initial source fingerprint")
+    version = step.get("v", 1)
+    if type(version) is not int or version not in (1, 2):
         raise QuailError(f"Unknown journal version at step {n}")
     return step
 
@@ -93,7 +101,7 @@ class Journal:
 
     @contextmanager
     def writing(self) -> Iterator[BinaryIO]:
-        self.folder.mkdir(exist_ok=True)
+        self.folder.mkdir(mode=0o700, exist_ok=True)
         with self.path.open("a+b") as stream:
             if fcntl:
                 fcntl.flock(stream, fcntl.LOCK_EX)
@@ -134,5 +142,8 @@ class Journal:
         )
         page = self.folder / "report.html"
         template = PAGE.read_text(encoding="utf-8")
-        page.write_text(template.replace("<!-- snapshot -->", snapshot), encoding="utf-8")
+        with TemporaryDirectory(dir=self.folder) as folder:
+            temp = Path(folder) / page.name
+            temp.write_text(template.replace("<!-- snapshot -->", snapshot), encoding="utf-8")
+            temp.replace(page)
         return page

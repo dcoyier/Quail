@@ -541,8 +541,6 @@ def replay(source: Path) -> Iterator[tuple[Step, str | None]]:
         table._agent = step["by"]
         table._legacy = step.get("v", 1) == 1
         do, spec, n = step["do"], step["spec"].copy(), step["n"]
-        if n == 1 and do != "open":
-            raise QuailError("Journal has no initial source fingerprint")
         fresh = perform(table, do, spec)
         page = present(table, do, spec, fresh)
         # Compared as text, because Python counts True and 1 as equal.
