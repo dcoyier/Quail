@@ -26,6 +26,13 @@ def test_exported_ids_return_to_the_same_rows(tmp_path: Path) -> None:
     assert d.values("text", "when") == [("a", 2017), ("b", 2018)]
 
 
+def test_generated_ids_return_to_the_same_rows(tmp_path: Path) -> None:
+    d = study(tmp_path, "text,year\na,2017\nb,2018\n")
+    d.label("when", dict(d.values("id", "year")))
+    assert d.read([1, 2]).ids == d.values("id") == ["1", "2"]
+    assert d.values("text", "when") == [("a", 2017), ("b", 2018)]
+
+
 def test_missing_markers_do_not_turn_a_year_into_text(tmp_path: Path) -> None:
     d = study(tmp_path, "id,text,year,era\na,x,2020,c. 1950\nb,y,NA,1960\nc,z,2021,1970\n")
     assert d[d.year >= 2020].count().n == 2

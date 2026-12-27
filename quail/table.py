@@ -170,7 +170,7 @@ class View:
 
     def values(self, *what: Any) -> list[Any]:
         """Take values out into ordinary Python. The journal notes what left."""
-        exprs = [self._expr(w) for w in what]
+        exprs = [["col", "id"] if isinstance(w, str) and w == "id" else self._expr(w) for w in what]
         self._do("values", what=exprs)
         ids = self._table._ids  # as read() prints them and label() takes them, never repeated
         columns = [ids if e == ["col", "id"] else self._table._values(e) for e in exprs]
@@ -198,11 +198,13 @@ class Summary(NamedTuple):
 class Result:
     """A finished step. Printing it shows what the agent needs; r["group"] and r.n give numbers."""
 
-    def __init__(self, table: Table, step: Step, first: bool) -> None:
+    def __init__(self, table: Table, step: Step, first: bool | None = None) -> None:
         self._table, self.step, self._first = table, step, first
 
     def __repr__(self) -> str:
-        return brief(self._table, self.step, self._first)
+        # Recalling a step includes its original instruction, never fresh guesses about the data.
+        code = f"{self.step['page']['code']}\n" if self._first is None else ""
+        return code + brief(self._table, self.step, bool(self._first))
 
     @property
     def n(self) -> int:
@@ -378,6 +380,11 @@ class Table(View):
     def steps(self, n: int = 20) -> None:
         self._sync()
         print(history(self, n))
+
+    def step(self, n: int) -> Result:
+        """Recall the recorded instruction and answer without taking another step."""
+        self._sync()
+        return Result(self, self._journal.step(n))
 
     def report(self) -> Path:
         """Replay this study and save a standalone HTML report, including source excerpts."""

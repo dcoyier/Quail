@@ -263,9 +263,27 @@ def test_reading_in_context(source: Path) -> None:
     d = quail.open(source)
     middle = d.read(["b"], around=1)
     assert middle.ids == ["a", "b", "c"]
+    assert "context a |" in str(middle) and "context b |" not in str(middle)
     assert "1 of" in str(middle) and "1 either side" in str(middle)
     d[d.text.has("clim*")].read(1, around=2)
     verify(source)
+
+
+def test_follow_up_on_a_step(source: Path) -> None:
+    d = quail.open(source, title="Which party?")
+    d.focus = d.text.has("climate")
+    old = d[d.focus].count(by="party")
+    d.focus = d.text.has("tax*")
+    second = quail.open(source)
+    second.label("sentiment", {"b": "mixed"}, means={"mixed": "both sides"})
+    assert "Which party?" in str(d) and "mixed = both sides" in str(d)
+    assert second.step(3).step == old.step
+    assert "d[d.focus].count" in str(d.step(3))
+    assert d.step(3)["B"] == (1, 1)
+    assert d.step(5).step["spec"]["name"] == "sentiment"
+    with pytest.raises(quail.QuailError, match="No step"):
+        d.step(6)
+    assert "5 steps reproduced" in verify(source)
 
 
 def test_title(source: Path) -> None:

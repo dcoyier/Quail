@@ -32,12 +32,37 @@ def encoded(value: object) -> str:
     return json.dumps(value, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
+def parse(line: bytes, n: int) -> Step:
+    if not line.startswith(b"quail(") or not line.endswith(b");\n"):
+        raise QuailError(f"Broken journal at step {n}")
+    try:
+        step = json.loads(line[6:-3])
+    except ValueError as exc:
+        raise QuailError(f"Broken journal at step {n}") from exc
+    if not isinstance(step, dict) or step.get("n") != n:
+        raise QuailError(f"Expected step {n}")
+    if step.get("v", 1) not in (1, 2):
+        raise QuailError(f"Unknown journal version at step {n}")
+    return step
+
+
 class Journal:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.path = folder / "journal.js"
         self.offset = 0  # how far this process has read
-        self.last = 0  # the number of the last step
+        self._starts: list[int] = []  # byte offsets, for reading a single cited step
+
+    @property
+    def last(self) -> int:
+        return len(self._starts)
+
+    def step(self, n: int) -> Step:
+        if type(n) is not int or not 1 <= n <= self.last:
+            raise QuailError(f"No step #{n}. Use d.steps() to see recent steps")
+        with self.path.open("rb") as stream:
+            stream.seek(self._starts[n - 1])
+            return parse(stream.readline(), n)
 
     def new(self) -> Iterator[Step]:
         """Steps written since the last look, by this process or any other."""
@@ -52,18 +77,9 @@ class Journal:
                 if stream.writable():  # only under the writer lock can we know this is a crash
                     stream.truncate(self.offset)
                 break
-            if not line.startswith(b"quail(") or not line.endswith(b");\n"):
-                raise QuailError(f"Broken journal at step {self.last + 1}")
-            try:
-                step = json.loads(line[6:-3])
-            except ValueError as exc:
-                raise QuailError(f"Broken journal at step {self.last + 1}") from exc
-            if not isinstance(step, dict) or step.get("n") != self.last + 1:
-                raise QuailError(f"Expected step {self.last + 1}")
-            if step.get("v", 1) not in (1, 2):
-                raise QuailError(f"Unknown journal version at step {self.last + 1}")
+            step = parse(line, self.last + 1)
+            self._starts.append(self.offset)
             self.offset += len(line)
-            self.last += 1
             yield step
 
     @contextmanager
@@ -88,7 +104,7 @@ class Journal:
         line = f"quail({encoded(step)});\n".encode()
         stream.write(line)
         stream.flush()
-        self.last += 1
+        self._starts.append(self.offset)
         self.offset += len(line)
         return step
 

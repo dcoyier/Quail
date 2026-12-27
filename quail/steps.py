@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 import statistics
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from difflib import get_close_matches
 from heapq import merge
@@ -267,16 +267,14 @@ def _finding(t: Table, spec: Spec) -> dict[str, Any]:
         elif type(value) in (int, float):
             known.append(value)
 
-    for step in Journal(t._journal.folder).new():
-        if step["n"] in spec["cites"]:
-            page = step["page"]
-            every([step["spec"].get(k) for k in ("scope", "where", "rule")])
-            every([page.get(k) for k in ("scope", "where", "found")])
-            every([g[0] for g in step["result"].get("groups", [])])
     for n in spec["cites"]:
         if n not in t._results:
             raise QuailError(f"No step #{n}")
-        r = t._results[n]
+        step = t._journal.step(n)
+        page, r = step["page"], step["result"]
+        every([step["spec"].get(k) for k in ("scope", "where", "rule")])
+        every([page.get(k) for k in ("scope", "where", "found")])
+        every([g[0] for g in r.get("groups", [])])
         known.extend(v for v in r.values() if type(v) in (int, float))
         if "of" in r:
             rate(r["n"], r["of"])
@@ -569,7 +567,10 @@ def typed(t: Table, do: str, spec: Spec) -> str:
         case "agree":
             return f"{view}.agree({code(spec['a'])}, {code(spec['b'])})"
         case "values":
-            return f"{view}.values({', '.join(code(e) for e in spec['what'])})"
+            args_ = [
+                "'id'" if not t._legacy and e == ["col", "id"] else code(e) for e in spec["what"]
+            ]
+            return f"{view}.values({', '.join(args_)})"
         case "label":
             return f"d.label({spec['name']!r}, …)"
         case "finding":
@@ -655,9 +656,13 @@ def brief(t: Table, step: Step, first: bool = True) -> str:
     spec, page = step["spec"], step["page"]
     lines = list(outcome(step))
     if step["do"] == "read":
+        asked = set(spec["asked"])
         for row, p in zip(spec["rows"], page["passages"], strict=True):
             text = name(t._columns[t._text].values[row]) if spec["full"] else "".join(p["text"])
-            lines.append(" | ".join([p["id"], *map(name, p["show"]), " ".join(text.split())]))
+            prefix = "context " if row not in asked else ""
+            lines.append(
+                " | ".join([prefix + p["id"], *map(name, p["show"]), " ".join(text.split())])
+            )
     if first and (where := spec.get("where") or spec.get("rule")):
         if page.get("found"):
             found = [f"{' '.join(w.split())[:64]} {n}" for w, n in page["found"][:8]]
@@ -735,7 +740,9 @@ def _doubts(t: Table, e: Expr, node: dict[str, Any] | None) -> Iterator[str]:
 
 def history(t: Table, last: int) -> str:
     lines = []
-    for s in deque(Journal(t._journal.folder).new(), maxlen=last):
+    end = t._journal.last + 1
+    for n in range(max(1, end - last), end):
+        s = t._journal.step(n)
         r = s["result"]
         summary = s["page"]["say"]
         if s["do"] == "finding":
@@ -753,7 +760,9 @@ def profile(t: Table) -> str:
     authors: defaultdict[str, dict[str, str]] = defaultdict(dict)
     findings = []
     for s in Journal(t._journal.folder).new():
-        if s["do"] == "label":
+        if s["do"] == "open" and s["spec"].get("title"):
+            lines.insert(0, s["spec"]["title"])
+        elif s["do"] == "label":
             authors[s["spec"]["name"]].update(dict.fromkeys(s["spec"]["labels"], s["by"]))
         if s["do"] == "finding":
             findings.append(f"#{s['n']} {s['spec']['text']}")
@@ -770,6 +779,7 @@ def profile(t: Table) -> str:
             }
             who = " by " + ", ".join(sorted(by)) if by else ""
             lines.append(f"{col}: {rows_word(len(have))} labelled{who}")
+            lines.extend(f"  {v} = {meaning}" for v, meaning in t._means[col].items())
             continue
         distinct = Counter(have)
         blank = f", {t._size - len(have):,} blank" if len(have) < t._size else ""
