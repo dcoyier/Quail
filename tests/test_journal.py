@@ -223,6 +223,8 @@ def test_group_denominators_do_not_depend_on_naming(source: Path) -> None:
     d.just_a = d.party == "A"
     named = d[d.climate].count(by="team")
     assert named["a"] == d[d.text.has("clim*")].count(by=d.party.lower())["a"] == (2, 5)
+    d.area = {"Core": d.just_a, "Outlying": ~d.just_a}
+    assert d[d.climate].count(by="area")["Core"] == named["a"]
     assert d[d.just_a].count(by="party").step["result"]["share_of"] == "all"
     assert d[(d.party == "A") & ~d.text.blank()].count(by="party")["B"] == (0, 1)
 

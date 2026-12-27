@@ -77,10 +77,10 @@ def _open(t: Table, spec: Spec) -> dict[str, Any]:
 
 
 def _inputs(t: Table, e: Expr, *, missing: bool = False) -> Iterator[str]:
-    """Group by the assigned category. For missing inputs, follow its tests except blank()."""
+    """Follow rules to source fields or labels. A blank check handles missing inputs."""
     if e[0] == "col":
         name, rule = e[1], t._columns[e[1]].rule
-        if rule and (missing or rule[0] != "pick"):
+        if rule:
             yield from _inputs(t, rule, missing=missing)
         else:
             yield name
