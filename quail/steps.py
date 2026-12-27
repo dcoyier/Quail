@@ -1,6 +1,6 @@
 """What each step computes, what the researcher sees of it, and what the agent is told.
 
-perform  -> the result, from the JSON instruction and the table alone (so it can be re-run)
+compute  -> the instruction, result and evidence, identical for live work and replay
 present  -> evidence for the page: counts at every condition, passages, near misses
 brief    -> the few tokens the agent reads
 """
@@ -42,8 +42,10 @@ PREVIEW = 400
 WORD = re.compile(r"\b[^\W\d_]\w{2,}")  # same word boundaries as .has()
 
 
-def perform(t: Table, do: str, spec: Spec) -> dict[str, Any]:
-    return PERFORM[do](t, spec)
+def compute(t: Table, do: str, spec: Spec) -> Step:
+    """A read fills in its chosen rows. A finding fills in its citations."""
+    result = PERFORM[do](t, spec)
+    return {"result": result, "spec": spec, "page": present(t, do, spec, result)}
 
 
 def _rows(t: Table, spec: Spec) -> list[int]:

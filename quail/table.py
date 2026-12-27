@@ -23,7 +23,7 @@ from typing import Any, NamedTuple
 
 from quail.expr import HABITS, OPS, Expression, QuailError, columns, english, is_condition, join
 from quail.journal import Journal, Step
-from quail.steps import brief, history, perform, present, profile
+from quail.steps import brief, compute, history, profile
 
 Expr = list[Any]
 NOTHING = {"", "NA", "N/A", "n/a", "NaN", "nan", "null", "None"}  # blanks, in a column of numbers
@@ -345,20 +345,21 @@ class Table(View):
         self, source: Path, journal: Journal, text: str | None = None
     ) -> Iterator[tuple[Step, str | None]]:
         """Rebuild a usable table while checking the recorded evidence against the CSV."""
-        keys = ("result", "spec", "page")
         for step in self._begin(source, journal, text):
             self._agent = step["by"]
             self._legacy = step.get("v", 1) == 1
-            do, spec, n = step["do"], step["spec"].copy(), step["n"]
-            fresh = perform(self, do, spec)
-            page = present(self, do, spec, fresh)
+            try:
+                fresh = compute(self, step["do"], step["spec"].copy())
+                self._apply(step | fresh)
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                raise QuailError(f"Invalid instruction at step {step['n']}") from exc
             # Compared as text, because Python counts True and 1 as equal.
-            now, then = (json.dumps(x) for x in ([fresh, spec, page], [step[k] for k in keys]))
             difference = None
-            if now != then:
-                what = "result" if json.dumps(fresh) != json.dumps(step["result"]) else "evidence"
-                difference = f"#{n} {what} differs: {page['say']}"
-            self._apply({**step, "spec": spec, "result": fresh})
+            for key, value in fresh.items():
+                if json.dumps(value) != json.dumps(step[key]):
+                    what = "result" if key == "result" else "evidence"
+                    difference = f"#{step['n']} {what} differs: {fresh['page']['say']}"
+                    break
             yield step, difference
         if not journal.last or journal.offset != journal.path.stat().st_size:
             raise QuailError("Empty or incomplete journal")
@@ -514,9 +515,7 @@ class Table(View):
                     raise QuailError(f"{name!r} is already taken. Choose another name")
                 if do == "rule":
                     spec["rule"] = self._definition(name, spec["rule"])
-            result = perform(self, do, spec)
-            page = present(self, do, spec, result)
-            record = {"by": self._agent, "do": do, "spec": spec, "result": result, "page": page}
+            record = {"by": self._agent, "do": do, **compute(self, do, spec)}
             step = self._journal.append(stream, record)
         where = spec.get("where") or spec.get("rule")
         first = where is not None and where[0] != "col" and json.dumps(where) not in self._told
