@@ -2,63 +2,69 @@
 
 ```python
 import quail
-d = quail.open("notes.csv", title="Is parking difficult?")  # reopen to continue
-print(d)                    # fields, rules, findings
+d = quail.open("notes.csv", title="Does parking cause trouble?")  # reopen to continue
+print(d)                    # fields, rules and findings
 print(d.read(4, "year"))    # row IDs, year, main text
 ```
 
-Quail reads `text` or the only field besides `id`. For other CSVs choose
-`text="comment"` on first open and use `d.comment` or `d["comment"]`.
+Quail quotes `text` or the only field besides `id`. To choose another field,
+pass `text="comment"` on first open and use `d.comment` or `d["comment"]`.
 
 ## Test a rule against passages
 
 ```python
 first = d.text.has("park*", "car lot")  # any word or phrase, any case
 d.parking = first
-print(d[d.parking].read(4))            # previews
-d.parking = (first & ~d.text.has("park bench")) | d.text.has("garage*")
-print(d[d.parking & ~first].read(4))   # additions
-case = d.read(["b"], around=1, full=True)  # include nearby rows
-print(case)
+print(d[d.parking].read(4))
+d.parking = d.text.has("parking", "garage*")    # avoid the public park
+print(d[d.parking & ~first].read(4))          # additions
+recent = d.year >= 2020
+sample = d[recent & d.parking].read(4, "site", full=True)
+print(sample)
 ```
 
-`before = d.parking` follows later edits. Compare with `first` above, built on source fields.
-Use `.matches(r"...")` for regex, `.hits("park*")` for mentions. Reads prefer
-unseen rows. Add `top=d.year` for newest first or `full=True` for long texts.
+`before = d.parking` follows edits. Compare against the original expression
+on source fields, here `first`. Use `.matches(r"...")` for regex or `.hits("park*")` for mentions.
+
+Reads prefer unseen rows, then shuffle or rank by `top=d.year` (highest first).
+Use `full=True` for long texts. For transcripts, `d.read(sample.ids, around=1)`
+adds adjacent rows in file order.
 
 ## Separate matches from judgments
 
 ```python
+# Use the IDs and words you just read.
 d.label("access", {"b": ("hard", "circled twice"), "c": "easy"},
         means={"hard": "describes difficulty", "easy": "reports no trouble"})
-print(d[d.parking & d.access.blank()].read(4, full=True))   # uncoded
-print(d[d.parking][~d.access.blank()].count(by="access"))   # coded
-recent = d.year >= 2020
-r = d[recent][d.parking].count(by="site")
-print(r)                   # matches within recent rows, including each site's rate
-print(d[recent][d.parking].terms())  # words vs other recent rows
+print(d[d.parking & d.access.blank()].read(4, full=True))  # uncoded
+d.label("access", {"e": ("hard", "garage was full")})
+print(d[recent][d.parking].count(by="site"))
+r = d[recent & d.parking][~d.access.blank()].count(by="access")
+print(r)
 ```
 
 `d[scope][test]` measures the test inside the scope. `d.access != "hard"`
-includes uncoded rows. Use `d.access == "easy"` for explicit counterexamples.
+includes uncoded rows. Use `d.access == "easy"` to find cases of easy parking.
 
 ## Leave evidence
 
 ```python
-d.finding(f"{r.n} recent replies matched the rule {r.cite}. One person circled twice {case.cite}.",
-          quotes={"b": "circled twice"})
-d.steps()                  # recent steps
-print(d.step(7))           # recall the original answer
-print(d.report())          # verify and save standalone HTML with excerpts
+d.finding(f"{r['hard'].n} of {r.n} coded replies described difficulty {r.cite}. "
+          f"One person circled twice. Another parked easily {sample.cite}.",
+          quotes={"b": "circled twice", "c": "Parking was easy"})
+d.steps()
+print(d.step(7))           # recall a step without rerunning it
+print(d.report())          # verify and save HTML, including uncited passages
 ```
 
-Use real IDs and cite the read or label containing each quote. To continue
-from the report in a fresh folder, open the identical CSV with `resume="report.html"` once.
+Cite a read or label containing each quote. To resume in a fresh folder,
+open the identical CSV with `resume="report.html"` once.
 
 ## More
 
 - `d.topic = {"cars": d.parking, "food": d.text.has("lunch")}` takes the first match.
-- `d.count(by=[d.year.step(10), "topic"])` groups by decade and topic. Use `r.items()` for groups.
+- `d.count(by=[d.year.step(10), "topic"])` groups by decade and topic.
+- `d[recent][d.parking].terms()` contrasts words with other recent rows.
 - `d.describe(d.text.words(), by="site")` gives means, medians and ranges.
-- `d.agree("access", "second")` compares two sets of labels on paired rows.
+- `d.agree("access", "second")` compares paired ratings, omitting missing inputs.
 - `d.values("id", "year")` records an export. Further Python work stays outside the journal.
