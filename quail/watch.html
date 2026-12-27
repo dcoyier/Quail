@@ -7,97 +7,112 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Quail</title>
 <style>
-:root{color-scheme:light dark;--u:.5rem;--text:.9375rem;--small:.8125rem;
-  --bg:#fff;--fg:#1c2024;--soft:#646a70;--line:#dfe2e5;--link:#0b68a8;--match:#fdf0b0;--check:#8a5700}
-@media (prefers-color-scheme:dark){:root{--bg:#121314;--fg:#e8e9ea;--soft:#9ba1a6;--line:#34383c;--link:#79b8e8;--match:#574a17;--check:#e3ad4f}}
-*{box-sizing:border-box;margin:0;padding:0;font:inherit}
-html{overflow-anchor:none;scroll-padding-top:4rem}
+:root{color-scheme:light dark;--bg:#fff;--fg:#192428;--soft:#566467;--line:#dce3e3;--link:#09665f;--tint:#f0f7f5;--check:#8a4e00;--match:#fce79b;--small:.875rem}
+@media(prefers-color-scheme:dark){:root{--bg:#15191b;--fg:#f0f4f4;--soft:#afbdbd;--line:#394449;--link:#83d9c6;--tint:#1d302e;--check:#fac067;--match:#6b560f}}
+*{box-sizing:border-box;font:inherit;margin:0;padding:0}
 [hidden]{display:none!important}
-body{max-width:46rem;margin:0 auto;padding:2.5rem 0;background:var(--bg);color:var(--fg);font:400 var(--text)/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
-h1,h2,h3,h4,b,strong{font-weight:600}
-h4,.soft,.more,.check,b,figcaption,small,thead,.step summary{font-size:var(--small)}
-.soft,.same,figcaption,small,thead,.no,.result{color:var(--soft)}
-.check{color:var(--check);font-weight:400}
+html{scroll-padding-block-start:3.5rem}
+body{margin:auto;padding:clamp(1.25rem,5vw,3rem) 4vw;max-width:54rem;color:var(--fg);background:var(--bg);font:1rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,h4,b,strong{font-weight:620}
+h1{font:700 clamp(1.75rem,3vw,2.125rem)/1.15 Georgia,"Bitstream Charter",serif;letter-spacing:-.025em;text-wrap:balance;margin-bottom:.5rem}
+h2{font-size:1.25rem;line-height:1.3;letter-spacing:-.025em;margin-bottom:.6rem}
+h3{font-size:1.0625rem;letter-spacing:-.015em}
+h4,small,.soft,.check,.more,.no,figcaption,summary,thead,nav,.claim{font-size:var(--small)}
+small,.soft,.no,figcaption,thead{color:var(--soft)}
+.check{color:var(--check)}
 mark{background:var(--match);color:inherit}
-ol,ul{list-style:none}
-a,button{color:var(--link);text-decoration:none;background:none;border:0;cursor:pointer}
-a:hover,button:hover{text-decoration:underline}
-summary{cursor:pointer;width:fit-content}
+a,button,summary{color:var(--link);cursor:pointer;font-weight:550}
+a,button{text-underline-offset:.18em;background:none;border:0}
+button:hover,summary:hover{text-decoration:underline;text-underline-offset:.18em}
 :focus-visible{outline:2px solid var(--link);outline-offset:3px}
 .vh:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* Three distances: cells, blocks inside a cell, lines inside a block. */
-:root{--cells:calc(var(--u)*3.5);--blocks:calc(var(--u)*1.75);--lines:calc(var(--u)*.5)}
-h1{font-size:1.65rem;letter-spacing:-.035em;line-height:1.25;margin-bottom:.4rem}
-h2{font-size:1.1rem;letter-spacing:-.02em;margin-bottom:.45rem}
-nav{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:1.5rem;background:var(--bg);border-bottom:1px solid var(--line);margin-top:.55rem;font-size:.875rem}
-nav a,nav button{padding:.72rem 0;font-weight:500}
-nav a{color:inherit}
-nav a:hover,nav a:focus-visible{color:var(--link)}
-#findings a{white-space:nowrap;font-size:var(--small);font-weight:500}
-#findings li{text-wrap:pretty}
-#findings a,.entry a,.check a{text-decoration:underline;text-underline-offset:3px}
-.step details>summary,.more{color:var(--link);min-height:1.55rem}
-.entry ul:not(.all,.any) li{display:grid;grid-template-columns:minmax(6rem,25%) 1fr;gap:0 .5rem}
-@media(max-width:36rem){.entry ul:not(.all,.any) li{display:block}}
-#pause{margin-left:auto}
-section,main{margin-top:1.65rem}
-#findings{list-style:disc;padding-left:1.2rem}
-#findings li{padding-left:.25rem}
-#findings li+li{margin-top:.55rem}
-.step>*+*,details[open]>*+*{margin-top:var(--blocks)}
-li+li,.step>.soft+ul{margin-top:var(--lines)}
-.step+.step{margin-top:1rem}
-.entry{border-bottom:1px solid var(--line);padding:.5rem 0}
-.entry summary{display:grid;grid-template-columns:1fr auto;gap:.5rem;width:100%}
-.entry summary small{color:var(--soft)}
+nav{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:0 clamp(.5rem,2vw,1.65rem);margin-top:.55rem;background:var(--bg);border-bottom:1px solid var(--line)}
+nav a,nav button{padding:.65rem 0}
+nav a{color:inherit;text-decoration:none}
+nav a:hover{color:var(--link);text-decoration:underline}
+#pause{margin-inline-start:auto}
+section{margin-top:1.75rem}
+#findings,#fallback ol{padding-left:1.35rem}
+#findings li{padding-left:.2rem;text-wrap:pretty}
+#findings li+li{margin-top:.7rem}
+#findings details{margin-top:.25rem}
+#findings figure{margin:.5rem 0 .85rem}
+#findings li::marker{color:var(--soft);font-variant-numeric:tabular-nums}
+#findings a,.no{white-space:nowrap}
+#findings a{font-size:.92em}
+#findings li:target,.claim{background:var(--tint)}
+.entry,.step{border-bottom:1px solid var(--line)}
+.entry{padding:.5rem 0}
 .entry[open]{padding-bottom:1rem}
-.entry[open]>*+*{margin-top:.5rem;margin-left:1rem}
+.entry[open]>*+*{margin:.55rem 0 0 1rem}
+.entry summary small{float:right;font-weight:400}
+.entry summary{font-size:1rem}
+.entry ul{list-style:none}
 .entry li strong{display:inline-block;min-width:6rem}
-:target:is(.step,.entry){border-color:var(--link)}
-#findings li:target::marker{color:var(--link)}
-@media(prefers-reduced-motion:no-preference){.new{animation:arrive .6s ease-out}@keyframes arrive{from{background:color-mix(in srgb,var(--link) 10%,var(--bg))}}}
-.step>.head+*{margin-top:var(--u)}
-.step>.check+.check{margin-top:0}
-.step{position:relative;padding:1rem 1.25rem;border:1px solid var(--line);border-radius:8px;scroll-margin-top:var(--cells)}
-.no{font-size:var(--small);font-weight:400;margin-right:.55rem;white-space:nowrap;font-variant-numeric:tabular-nums}
-.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1rem;justify-content:space-between}
-.head h3{flex:1 1 auto}
-.result{font-size:var(--small)}
-.result,.number,.bars small,td{font-variant-numeric:tabular-nums}
-.line{display:grid;grid-template-columns:minmax(0,1fr) 5rem 10.5rem;gap:0 calc(var(--u)*2.5)}
-.number,.bars small,td,th{text-align:right}
-.bars small{line-height:1.85}
-.number{white-space:nowrap}
-.bars{display:grid;grid-template-columns:fit-content(14rem) 1fr auto auto;gap:var(--lines) calc(var(--u)*2.5)}
-.bars li{display:grid;grid-template-columns:subgrid;grid-column:1/-1;margin:0}
-.bars .why{grid-column:1/-1;margin-bottom:var(--u)}
-.bars li:last-child .why{margin:0}
-.track,.bar{height:.375rem;margin-top:.6em}
-.track{background:var(--line)}
-.bar{height:.25rem;margin-top:.67em}
-.track i,.bar i{display:block;height:100%;min-width:1px;background:var(--soft)}
-.all,.any{margin-top:var(--lines);padding-left:1rem}
-table{border-collapse:collapse;width:100%}
-th{font-weight:400}
-th:first-child{text-align:left}
-summary{position:relative;list-style:none;color:var(--link);padding-left:1rem}
-summary::-webkit-details-marker{display:none}
-summary::before{content:"";position:absolute;left:.1rem;top:.56em;width:.38rem;height:.38rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
-[open]>summary::before{transform:rotate(45deg);top:.43em}
-summary:hover{text-decoration:underline}
-.table{overflow-x:auto}
-td,th{padding-left:.65rem;white-space:nowrap}
-td:first-child,th:first-child{padding:0}
-#jump{position:fixed;bottom:var(--cells);left:50%;transform:translateX(-50%);padding:var(--u) calc(var(--u)*2);background:var(--bg);border:1px solid var(--line);border-radius:8px}
-@media (max-width:54rem){
-  body{padding:calc(var(--u)*3) calc(var(--u)*2)}
-  nav{gap:clamp(.55rem,3vw,1rem);font-size:var(--small)}
-  .step{padding:calc(var(--u)*1.5) calc(var(--u)*2)}
-  .entry li strong{display:block}
-  .entry li+li{margin-top:.55rem}
-  .line{grid-template-columns:minmax(0,1fr) 10.5rem}
-  .line>:first-child{grid-column:1/-1}
-  .bars{grid-template-columns:fit-content(8rem) 1fr auto auto;column-gap:var(--u)}
+summary,.more{min-height:1.65rem}
+summary::marker{font-size:.8em}
+#cells{list-style:none}
+.step{padding:1.25rem 0;font-variant-numeric:tabular-nums}
+@supports(overflow-anchor:auto){.step:nth-child(n+41){content-visibility:auto;contain-intrinsic-size:auto 16rem}}
+.step:first-child{border-top:1px solid var(--line)}
+.step:target:not(:focus-visible){border-color:var(--link);box-shadow:inset 0 2px var(--link)}
+.step>*+*,.step details[open]>*+*{margin-top:.85rem}
+.step>.head+*{margin-top:.45rem}
+.claim{padding:.7rem .9rem}
+.claim a{margin-left:.4rem;white-space:nowrap}
+.step:not(:target) .claim{display:none}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem 1rem}
+.no{font-weight:450;margin-right:.55rem;letter-spacing:0}
+.result{font-weight:650}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem}
+.number{text-align:right}
+.test ol,.entry ol{padding-left:1.5rem}
+.test li+li,.entry li+li{margin-top:.3rem}
+.test li::marker,.entry li::marker{font-size:var(--small);color:var(--soft)}
+.table{overflow-x:auto;overscroll-behavior-inline:contain}
+table{border-collapse:collapse;width:100%;font-size:.9375rem;line-height:1.45}
+td,th{text-align:right;padding:.35rem 0 .35rem .85rem;vertical-align:baseline}
+th:first-child{position:sticky;left:0;background:var(--bg);text-align:left;padding-left:0;min-width:min(8rem,30vw);max-width:min(18rem,36vw)}
+th:not(:first-child),td{overflow-wrap:normal}
+td{white-space:nowrap}
+.categories tr>:nth-child(2){white-space:normal;text-align:left;overflow-wrap:anywhere}
+tbody tr:hover>*{background:var(--tint)}
+thead th{vertical-align:bottom;border-bottom:1px solid var(--line)}
+td small{display:inline-block;font-size:.9em;min-width:7ch}
+.more+.table{margin-top:.3rem}
+.more small{font-weight:400}
+figure{border-left:2px solid var(--line);padding-left:.9rem}
+blockquote{white-space:pre-wrap}
+figcaption{margin-top:.2rem}
+figcaption strong{color:var(--fg)}
+code{display:block;font:.84rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
+@media(max-width:36rem){
+  :root{--small:.85rem}
+  nav{font-size:.8125rem}
+  .entry summary small{float:none;margin-left:.7rem}
+  .line{display:block}
+  .number{display:block;text-align:left}
+  table{font-size:.875rem}
+  td,th{padding-left:.5rem}
+  table td small{display:block;min-width:0}
+  #findings{padding-left:1.1rem}
+}
+@media(max-width:19.5rem),(max-height:25rem){nav{position:static}html{scroll-padding-block-start:.5rem}}
+@media(forced-colors:active){mark{text-decoration:underline}}
+@media print{
+  @page{margin:14mm}
+  nav,#jump,.claim,details:not(.entry):not([open]),.more[aria-expanded=true]{display:none}
+  body{max-width:none;padding:0;font-size:10.5pt}
+  h3{font-size:11.5pt}
+  .step:nth-child(n){content-visibility:visible;padding:.8rem 0}
+  .step .head,h2,h4,summary{break-after:avoid}
+  .entry,.step,figure,tr{break-inside:avoid}
+  summary::marker{content:""}
+  mark{text-decoration:underline}
+  th:first-child{position:static}
+  table{font-size:10pt}
+  .more{font-size:0;min-height:0}
+  .more small{font-size:10pt}
 }
 </style>
 </head>
@@ -110,148 +125,232 @@ td:first-child,th:first-child{padding:0}
 <a class="vh" href="#steps">Skip to the steps</a>
 <header id="study"><h1 id="title">Waiting for the study</h1>
 <p class="soft" id="state">Saved steps will appear here automatically.</p></header>
-<nav aria-label="Study"><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
-<section id="found" hidden><h2>Findings</h2><ul id="findings"></ul></section>
-<section id="book" hidden><h2>Codebook</h2><div id="entries"></div></section>
-<main id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></main>
-<button id="jump" hidden></button>
+<nav aria-label="Study"><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="jump" hidden></button><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
+<main>
+<section id="found" tabindex="-1" hidden><h2>Findings</h2><ol id="findings"></ol></section>
+<section id="book" tabindex="-1" hidden><h2>Codebook</h2><div id="entries"></div></section>
+<section id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></section>
+</main>
 <p class="vh" role="status" id="live"></p>
 </div>
 <script>
 "use strict";
-const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
-const N = x => typeof x === "number" ? format.format(x) : String(x), pct = (n, of) => of ? (100 * n / of).toFixed(1) + "%" : "–";
-const count = (n, word) => `${N(n)} ${word}${n === 1 ? "" : "s"}`, name = v => v === null ? "(blank)" : String(v);
+const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 12});
+const N = x => typeof x === "number" ? format.format(x) : String(x);
+const count = (n, word) => N(n) + " " + word + (n === 1 ? "" : "s");
+const name = v => v === null ? "(blank)" : v === true ? "True" : v === false ? "False" : String(v);
+function pct(n, of) {
+  const edge = Math.min(n, of - n);
+  return of ? (100 * n / of).toFixed(0 < edge && edge * 2000 < of ? 3 : 1) + "%" : "–";
+}
 let batch = [], steps = [], run = null, book = new Map(), unread = 0, misses = 0, paused = false, busy = false, timer;
-window.quail = s => { batch.push(s); };           // called once per line of journal.js
+const opened = () => steps[0], total = () => opened()?.result.rows ?? 0;
+window.quail = s => { batch.push(s); };
 
 function el(tag, props, ...kids) {                // strings become text, never markup
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) k in node ? node[k] = v : node.setAttribute(k, v);
-  node.append(...kids.flat(6).filter(k => k != null && k !== false)); return node;
+  node.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
+  return node;
 }
 const p = (...kids) => el("p", {}, ...kids), soft = (...kids) => el("p", {className: "soft"}, ...kids);
+const small = (...kids) => el("small", {}, ...kids), bold = t => el("strong", {}, t);
 const link = (n, text) => el("a", {href: "#step-" + n}, text || "step " + n);
-
 const check = (...kids) => el("p", {className: "check"}, ...kids);
-function mark(kind, share) {
-  const fill = el("i"); fill.style.width = 100 * share + "%";
-  return el("span", {className: kind, ariaHidden: "true"}, share > 0 && fill);
-}
-const track = (n, from) => mark("track", from ? n / from : 0);
-const line = (text, drawn, number, note) => el("div", {className: "line"}, el("span", {}, text), drawn, el("span", {className: "number"}, number, " ", el("small", {}, note)));
 
-// A condition, drawn beside the instruction it came from. In a chain of "all", each test starts from what the last one left.
-const HEADS = {"all of these are true": "Match all", "at least one of these is true": "Match any", "at least one of these is not true": "Exclude rows matching all", "none of these is true": "Match none", "this is not true": "Exclude"};
-// Join the original descriptions only when the separators are unambiguous.
-function concise(text, expr) {
-  if (expr?.[0] !== "has" || expr[1][0] !== "col" || expr.length > 5 || expr.some(x => typeof x === "string" && x.includes(";"))) return text;
-  const prefix = expr[1][1] + " has at least one of: ";
-  return text.startsWith(prefix) ? expr[1][1] + " contains " + text.slice(prefix.length).replaceAll("; ", " or ") : text;
-}
-const ruleAt = (key, n) => steps.slice(0, n).findLast(s => s.do === "rule" && s.spec.name === key)?.spec.rule;
-function test(c, e, base, from = base, counted = true, lead) {
-  const not = e?.[0] === "not", inner = not ? e[1] : e, chain = ["and", "or"].includes(inner?.[0]);
-  const text = c.parts ? el("b", {}, HEADS[c.say] || c.say) : concise(c.say, e);
+const HEADS = {
+  "all of these are true": "Match all", "at least one of these is true": "Match any",
+  "at least one of these is not true": "Exclude rows matching all",
+  "none of these is true": "Match none", "this is not true": "Exclude"
+};
+function condition(c, base, from, lead) {
+  const text = el("span", {}, lead && [bold(lead), " "], c.parts ? bold(HEADS[c.say] || c.say) : c.say);
+  const number = from != null && el("span", {className: "number"}, N(c.left ?? c.n), " ", small("of " + N(from)));
+  // Each 'and' test starts from what the last test left. Nested totals refer to the original base only.
+  const measured = base != null && (from == null || from === base);
   let at = base;
-  // Tests inside a group are counted against the whole start, so they are drawn only when the group itself starts there.
-  const n = c.left ?? c.n, kids = c.parts?.map((q, i) => { const li = el("li", {}, test(q, chain ? inner[i + 1] : inner, base, at, counted && from === base)); at = q.left ?? base; return li; });
-  return [counted ? line([lead && [el("b", {}, lead), " "], text], track(n, from), N(n), "of " + N(from)) : el("p", {}, lead && [el("b", {}, lead), " "], text),
-    kids && el("ul", {className: inner?.[0] === "or" ? "any" : "all", role: "list"}, kids)];
+  const kids = c.parts?.map(q => {
+    const item = el("li", {}, measured ? condition(q, base, at) : condition(q));
+    at = q.left ?? base;
+    return item;
+  });
+  return [el("p", {className: "line"}, text, number), kids && el("ol", {}, kids)];
 }
-function condition(c, e, base, counted = true) {  // the total, and the count of a single test, are already in the headline
-  const [own, kids] = [test(c, e, base, base, counted && !!c.parts)].flat(); return kids ? [el("p", {}, el("b", {}, HEADS[c.say] || c.say)), kids] : own;
-}
-const tests = s => s.page.pick.map(([v, why], i) => [name(v), concise(why, s.spec.rule[2 * i + 2])]);
-function details(c, e, base, n) {                 // what blanks did, and what a saved rule stands for
-  const inner = e?.[0] === "not" ? e[1] : e, key = c.means && inner[1], kids = ["and", "or"].includes(inner?.[0]) ? inner.slice(1) : [inner];
-  return [c.blank && soft(`${c.say} (${c.blank})`), key && [el("h4", {}, "Definition of “" + key + "”"), el("div", {}, condition(c.means, ruleAt(key, n), base))], ...(c.parts || []).map((q, i) => details(q, kids[i], base, n))].flat(4);
-}
-function passage(q, ...notes) {                   // every second piece of the text is a match
-  return el("figure", {}, el("blockquote", {}, q.text.map((t, i) => i % 2 ? el("mark", {}, t) : t)), el("figcaption", {}, `${q.id}${q.about ? " · " + q.about : ""}`), ...notes);
-}
-
-// Lists: at most 8 rows, the largest ones, in their own order. The rest are one press away.
-function short(list, size, draw, box) {
-  const largest = [...list].sort((a, b) => size(b) - size(a)).slice(0, list.length === 9 ? 9 : 8), some = list.filter(g => largest.includes(g) && size(g) > 0), rest = list.length - some.length;
-  box.append(...some.map(g => draw(g, some)));
-  const label = `Show ${rest} more${list.some(g => size(g) > 0 && !some.includes(g)) ? "" : " with zero matches"}`;
-  const more = el("button", {className: "more", ariaExpanded: "false"}, label);
-  more.onclick = () => {
-    const expand = more.ariaExpanded !== "true", shown = expand ? list : some;
-    box.replaceChildren(...shown.map(g => draw(g, shown)));
-    more.ariaExpanded = String(expand); more.textContent = expand ? "Show fewer" : label;
-  };
-  return [box, rest > 0 && more];
-}
-function bars(list, draw, size = g => g[1]) {    // draw gives a name, a count, its total, a grey note and, for a rule, its test
-  const share = g => { const [, n, of] = draw(g); return of ? n / of : 0; };
-  return short(list, size, (g, shown) => { const [text, n, of, small, why] = draw(g);
-    return el("li", {}, el("span", {}, text), mark("bar", share(g) / (Math.max(...shown.map(share)) || 1)), el("span", {className: "number"}, pct(n, of)), el("small", {}, small), why && el("p", {className: "soft why"}, why));
-  }, el("ul", {className: "bars", role: "list"}));
-}
-function groups(s, whole) {
-  const by = s.spec.by || [], range = (k, e) => e?.[0] === "step" && Number.isInteger(k) && Number.isInteger(e[2]) && e[2] > 1 ? `${k} to ${k + e[2] - 1}` : name(k);
-  return [whole && soft("Share of " + whole), bars(s.result.groups, ([k, n, of]) => [k.map((v, i) => range(v, by[i])).join(", "), n, of, whole ? `${N(n)} of ${N(of)}` : N(n)])];
+function details(c, e, base, n) {
+  const inner = e?.[0] === "not" ? e[1] : e, key = c.means && inner[1];
+  const kids = ["and", "or"].includes(inner?.[0]) ? inner.slice(1) : [inner];
+  const rule = key && steps.findLast(s => s.n <= n && s.do === "rule" && s.spec.name === key);
+  return [
+    c.blank && soft(c.say + " (" + c.blank + ")"),
+    key && [el("h4", {}, "Definition of “" + key + "”", rule && [" in ", link(rule.n)]),
+            el("div", {className: "test"}, condition(c.means, base))],
+    c.parts?.map((q, i) => details(q, kids[i], base, n))
+  ];
 }
 
-const cited = s => s.spec.text.split(/\[?#(\d+)\]?/).map((t, i) => i % 2 ? link(Number(t), "Step " + Number(t)) : t);
-const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
-const change = r => "was" in r ? ` (was ${N(r.was)})` : "", of = r => r.n === r.of ? count(r.n, "row") : `${N(r.n)} of ${N(r.of)}`;
-const result = {                                  // the few words to the right of the headline
-  open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"), read: r => `${N(r.asked)} of ${N(r.n)}`, terms: r => count(r.n, "row"),
-  agree: r => `${pct(r.same, r.n)} the same`, rule: r => of(r) + change(r), values: r => count(r.n, "row"),
+// The switch sits before the table so opening hundreds of rows leaves it in place.
+function table(s, headings, list, draw) {
+  if (!list.length) return;
+  const head = el("tr", {}, headings.map(h => el("th", {scope: "col"}, h))), body = el("tbody");
+  const row = g => el("tr", {}, draw(g).map((v, i) => i ? el("td", {}, v) : el("th", {scope: "row"}, v)));
+  const grid = el("table", {"aria-labelledby": "title-" + s.n}, el("thead", {}, head), body);
+  const box = el("div", {className: s.page.pick ? "table categories" : "table"}, grid);
+  if (list.length <= 10) { body.append(...list.map(row)); return box; }
+  const hits = s.do === "count" && list.filter(g => g[1] > 0);
+  const shown = (hits?.length ? hits : list).slice(0, 8);
+  const more = el("button", {className: "more"});
+  function display(all) {
+    body.replaceChildren(...(all ? list : shown).map(row));
+    more.ariaExpanded = String(all);
+    const note = small(N(shown.length) + " of " + N(list.length) + " rows shown");
+    more.replaceChildren(all ? "Show fewer rows" : note, all ? "" : " · Show all");
+  }
+  more.onclick = () => display(more.ariaExpanded !== "true");
+  display(false);
+  return [more, box];
+}
+function range(k, e) {
+  return e[0] === "step" && Number.isInteger(k) && Number.isInteger(e[2]) && e[2] > 1
+    ? k + "–" + (k + e[2] - 1) : name(k);
+}
+function groups(s, r) {
+  const by = s.spec.by, first = r.share_of === "first", rates = first || r.share_of === "group";
+  const title = s.page.by.map((t, i) => by[i][0] === "step" ? t.split(",")[0] : t).join(", ");
+  const columns = [title.charAt(0).toUpperCase() + title.slice(1), "Of " + N(r.n) + (s.spec.where ? " matches" : " rows")];
+  const one = by[0][0] === "col" && (first || by.length === 1);
+  if (rates) columns.push("Within " + (one ? s.page.by[0] : "group"));
+  return table(s, columns, r.groups, ([key, n, of]) => {
+    const cells = [key.map((v, i) => range(v, by[i])).join(", "), [bold(N(n)), r.n > 0 && [" ", small("(" + pct(n, r.n) + ")")]]];
+    if (rates) cells.push([N(n) + " of " + N(of), " ", small("(" + pct(n, of) + ")")]);
+    return cells;
+  });
+}
+function rule(s, r) {
+  if (s.page.pick) {
+    // The journal omits the distribution for rules with more than 20 populated categories.
+    const counts = new Map(r.groups.map(([[k], n]) => [name(k), n]));
+    const measured = !r.distinct || counts.size, columns = ["Category", "Condition"];
+    if (measured) columns.push("Rows");
+    return [soft("First match wins. " + N(r.of - r.n) + " left blank."),
+      table(s, columns, s.page.pick, ([v, why]) => measured ? [v, why, N(counts.get(name(v)) ?? 0)] : [v, why])];
+  }
+  if ("was" in r) return p(count(r.added, "row") + " added, " + N(r.removed) + " removed.");
+  if (r.groups) return table(s, ["Value", "Rows"], r.groups, ([[k], n]) => [name(k), N(n)]);
+}
+
+const of = r => r.n === r.of ? count(r.n, "row") : [N(r.n), " ", small("of " + N(r.of))];
+const result = {
+  open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"),
+  read: r => [N(r.asked), " ", small("of " + N(r.n))], terms: r => count(r.n, "row"),
+  agree: r => r.n ? [pct(r.same, r.n), " ", small(N(r.same) + " of " + N(r.n) + " agree")] : "No paired rows",
+  rule: r => [of(r), "was" in r && small(" (was " + N(r.was) + ")")], values: r => count(r.n, "row"),
 };
 const answer = {
-  open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file."),
-  count: (s, r) => r.groups && groups(s, {first: `each ${s.page.by[0]}’s matching rows`, group: s.spec.by.length === 1 && s.spec.by[0][0] === "col" ? `each ${s.page.by[0]}’s rows` : "each group’s rows"}[r.share_of]),
-  rule: (s, r) => s.page.pick ? [bars(tests(s).map(([v, why]) => [v, r.groups.find(([k]) => name(k[0]) === v)?.[1] ?? 0, why]), ([v, n, why]) => [v, n, r.of, N(n), why], () => 1), soft(`First match wins. ${N(r.of - r.n)} left blank.`)]
-    : r.groups?.length > 0 && groups(s),
-  read: (s, r) => [s.spec.around > 0 && !s.spec.asked && soft(`${N(r.asked)} drawn, the others are their neighbours`), reading(s).slice(0, first(s))],
-  terms: (s, r) => bars(r.words, ([w, a, b]) => [w, a, r.n, "rest " + pct(b, r.rest)]),
-  describe: (s, r) => { const [body, more] = short(r.groups, g => g[1], ([k, n, ...v]) => el("tr", {}, el("th", {scope: "row"}, k.map(name).join(", ") || "all"), [...v, n].map(x => el("td", {}, N(x)))), el("tbody"));
-    return [el("div", {className: "table"}, el("table", {}, el("thead", {}, el("tr", {}, [(s.page.by || []).join(", "), "mean", "median", "min", "max", "rows"].map(h => el("th", {scope: "col"}, h)))), body)), more]; },
-  agree: (s, r) => [r.kappa !== null && p(`Kappa ${r.kappa}`, el("span", {className: "soft"}, "  0 is chance, 1 is perfect")), r.unpaired > 0 && check(`${count(r.unpaired, "row")} left out, with only one answer`),
-    bars(r.cells.map(([a, b, n]) => [[a, b], n]), ([[a, b], n]) => [a === b ? `both ${a}` : `first ${a}, second ${b}`, n, r.n, N(n)])],
-  label: (s, r) => [p(r.values.slice(0, 8).map(([k, n]) => `${k[0]} (${N(n)})`).join(", "), r.values.length > 8 && `, ${r.values.length - 8} more`), r.changed > 0 && soft(`${N(r.changed)} replaced an earlier label`),
-    r.unseen.length > 0 && check(`${count(r.unseen.length, "row")} never shown to the agent: ${r.unseen.slice(0, 5).join(", ")}${r.unseen.length > 5 ? " …" : ""}`)],
+  open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file. Suffixes such as ~2 distinguish them."),
+  count: (s, r) => r.groups && groups(s, r), rule,
+  read: (s, r) => [
+    r.left > 0 && soft(count(r.left, "matching row") + " still unseen by this agent."),
+    s.page.passages.slice(0, first(s)).map((q, i) => passage(s, q, i))
+  ],
+  terms: (s, r) => {
+    if (!r.n || !r.rest) return soft("No comparison. " + count(r.n, "selected row") + ", " + count(r.rest, "other row") + ".");
+    if (!r.words.length) return soft("No words met the cutoff.");
+    return table(s, ["Word", "In " + N(r.n) + " selected", "In " + N(r.rest) + " others"], r.words,
+      ([w, a, b]) => [w, [N(a), " ", small(pct(a, r.n))], [N(b), " ", small(pct(b, r.rest))]]);
+  },
+  describe: (s, r) => {
+    const missing = r.n - r.groups.reduce((sum, g) => sum + g[1], 0);
+    const headers = [s.page.by?.join(", ") || "Group", "Mean", "Median", "Min", "Max", "Rows"];
+    return [missing > 0 && soft(count(missing, "blank or nonnumeric value") + " omitted."),
+      table(s, headers, r.groups, ([k, n, ...v]) => [k.map(name).join(", ") || "All", ...v.map(N), N(n)])];
+  },
+  agree: (s, r) => [
+    r.kappa !== null && p("Kappa " + r.kappa, small("  0 is chance, 1 is perfect")),
+    r.unpaired > 0 && check(count(r.unpaired, "row") + " left out, with only one answer"),
+    table(s, ["Answers", "Rows", "Share"], r.cells, ([a, b, n]) =>
+      [a === b ? "Both " + name(a) : "First " + name(a) + ", second " + name(b), N(n), pct(n, r.n)])
+  ],
+  label: (s, r) => [
+    p(r.values.slice(0, 8).map(([[k], n]) => name(k) + " (" + N(n) + ")").join(", "),
+      r.values.length > 8 && ", " + N(r.values.length - 8) + " more"),
+    r.changed > 0 && soft(N(r.changed) + " replaced an earlier label."),
+    r.undefined.length > 0 && check("No definition supplied for " + r.undefined.join(", ") + "."),
+    r.unseen.length > 0 && check(count(r.unseen.length, "row") + " never shown to the agent. IDs " +
+      r.unseen.slice(0, 5).join(", ") + (r.unseen.length > 5 ? " …" : "."))
+  ],
   values: () => soft("Quail stops tracking these values after export."),
 };
 const first = s => s.spec.around ? 2 * s.spec.around + 1 : s.page.passages?.length === 4 ? 4 : 3;
-const reading = s => s.page.passages.map((q, i) => {
+function passage(s, q, i) {
   const about = q.show?.length ? q.show.map((v, j) => s.spec.show[j] + " " + name(v)).join(" · ") : q.about;
-  const node = passage({...q, about});
-  if (s.spec.asked && !s.spec.asked.includes(s.spec.rows[i])) node.className = "same";
-  return node;
-});
-function proof(s) {
-  const {found, near, passages = [], where, scope} = s.page, r = s.result;
-  const out = [scope && details(scope, s.spec.scope, total(), s.n), where && details(where, s.spec.where || s.spec.rule, scope?.n ?? total(), s.n)].flat().filter(Boolean);
-  if ("was" in r) out.push(soft(`${count(r.added, "row")} added, ${N(r.removed)} removed.`));
-  if (found?.length) out.push(p(el("span", {className: "soft"}, "Matched words · "), found.map(([w, n]) => `${w} (${N(n)})`).join(", ") + (found.length === 12 ? " …" : "")));
-  if (s.do === "label") {
-    out.push(...passages.map(q => passage(q, p(q.label === null ? "Label removed" : String(q.label), q.quote && q.text.length < 2 && ` “${s.spec.labels[q.id][1]}”`))));
-    if (r.n > passages.length) out.push(soft(`${N(r.n - passages.length)} more are not on this page`));
-  } else for (const [way, title] of [[, ""], ["in", "Brought in"], ["out", "Left out"]]) {
-    const list = s.do === "read" ? way ? [] : reading(s).slice(first(s)) : passages.filter(q => q.moved === way).map(q => passage(q));
-    if (list.length) out.push(title && el("h4", {}, title), ...list);
-  }
-  if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {}, soft(`${N(m.n)} fail only test ${m.fails + 1}: ${where.parts[m.fails].say}`), passage(m.passage))));
-  const rest = passages.length - (s.do === "read" ? first(s) : 0);
-  const inside = [rest > 0 && count(rest, {read: "more row", label: "labelled row"}[s.do] || "example"), near?.length > 0 && (near.length === 1 ? "1 near miss" : `${near.length} near misses`)].filter(Boolean);
-  return out.length > 0 && el("details", {}, el("summary", {}, inside.join(" and ") || ("was" in r ? "Changes to matches" : found?.length ? "Matched words" : "How rows were selected")), ...out);
+  const label = "label" in q ? (q.label === null ? "Label removed" : name(q.label)) :
+    s.spec.around && s.spec.asked ? (s.spec.asked.includes(s.spec.rows[i]) ? "Selected" : "Context") : "";
+  const quote = q.quote && q.text.length < 2 && " “" + s.spec.labels[q.id][1] + "”";
+  const links = s.result.sources?.[q.id].map(n => [" · ", reference(s, n)]);
+  return el("figure", {},
+    el("blockquote", {dir: "auto"}, q.text.map((t, j) => j % 2 ? el("mark", {}, t) : t)),
+    el("figcaption", {}, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links));
 }
-const opened = () => steps.find(s => s.do === "open"), total = () => opened()?.result.rows ?? 0;
+function proof(s) {
+  const {found, near, passages = [], where, scope, code} = s.page, r = s.result;
+  const out = [scope && details(scope, s.spec.scope, total(), s.n),
+    where && details(where, s.spec.where || s.spec.rule, scope?.n ?? total(), s.n)];
+  if (found?.length) out.push(p(small("Occurrences in matching rows · "),
+    found.map(([w, n]) => w + " (" + N(n) + ")").join(", ") + (found.length === 12 ? " …" : "")));
+  const start = s.do === "read" ? first(s) : 0;
+  for (let i = start; i < passages.length; i++) {
+    const q = passages[i];
+    if (q.moved && passages[i - 1]?.moved !== q.moved) out.push(el("h4", {}, q.moved === "in" ? "Brought in" : "Left out"));
+    out.push(passage(s, q, i));
+  }
+  if (s.do === "label" && r.n > passages.length) out.push(soft(N(r.n - passages.length) + " more rows are not on this page."));
+  if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {},
+    soft(count(m.n, "row") + " failed only test " + (m.fails + 1) + ". " + where.parts[m.fails].say), passage(s, m.passage))));
+  if (s.do === "open") out.push(soft("Passages are excerpts from this version of the source file."),
+    soft("Columns · " + r.columns.join(", ")), soft("Source fingerprint · " + s.spec.hash));
+  if (code) out.push(el("code", {}, code));
+  const rest = passages.length - start, noun = {read: "more row", label: "labelled row"}[s.do] || "example";
+  const what = [rest > 0 && count(rest, noun), near?.length > 0 && count(near.length, "excluded example")].filter(Boolean);
+  const title = what.length ? "Evidence · " + what.join(" and ") : s.do === "open" ? "Source details" : "How this was done";
+  return el("details", {}, el("summary", {}, title), out);
+}
 function render(s) {
   const {scope, where, say} = s.page, plain = s.do === "rule" && !where && say.split(": ");
   const title = plain ? plain[0] : say.replace(/, outside this record$/, "")
-    .replace(/^Show the agent /, "Read ").replace(/^Read \d[\d,]* rows? it asked for by id/, "Read by ID")
+    .replace(/^Show the agent /, "Read ").replace(/^Read [0-9,]+ rows? it asked for by id/, "Read by ID")
     .replace(/^Count rows by year, in steps of 10$/, "Count rows by decade");
   return el("li", {className: "step", tabIndex: -1, id: "step-" + s.n},
-    el("div", {className: "head"}, el("h3", {}, el("span", {className:"no"}, "Step ", s.n), " ", title), result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
-    (scope || where) && el("div", {className: "test"}, scope && test(scope, s.spec.scope, total(), total(), true, scope.parts ? "Scope ·" : "Start where"),
-      where && condition(where, s.spec.where || s.spec.rule, scope?.n ?? total())), plain && !s.page.pick && p(plain.slice(1).join(": ")), [answer[s.do]?.(s, s.result)].flat(4), s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
+    el("div", {className: "head"},
+      el("h3", {id: "title-" + s.n}, el("span", {className: "no"}, "Step ", s.n), " ", title),
+      result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
+    (scope || where) && el("div", {className: "test"},
+      scope && condition(scope, total(), total(), scope.parts ? "Scope ·" : "Start where"),
+      where && condition(where, scope?.n ?? total())),
+    plain && !s.page.pick && p(plain.slice(1).join(": ")), answer[s.do]?.(s, s.result),
+    s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
 }
+
+// Keep the sentence with its evidence, including links to any other steps it cites.
+function reference(s, n) {
+  const a = link(n, "Step " + n);
+  a.onclick = () => {
+    const cell = $(a.hash.slice(1));
+    if (!cell?.classList.contains("step")) return;
+    $("claim")?.remove();
+    cell.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n), " ", link(s.n, "Back to finding")));
+  };
+  return a;
+}
+function cited(s, here) {
+  const parts = s.spec.text.split(s.v === 2 ? /\[#(\d+)\]/ : /\[?#(\d+)\]?/);
+  return parts.map((t, i) => {
+    if (!(i % 2)) return t;
+    const n = Number(t);
+    if (n === here) return i === parts.length - 2 && !parts[i + 1].trim() ? "" : "Step " + n;
+    return reference(s, n);
+  });
+}
+const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
 
 function names(x, found = new Set()) {            // the saved rules and labels an instruction uses
   if (Array.isArray(x)) { if (x[0] === "col") found.add(x[1]); x.forEach(v => names(v, found)); }
@@ -260,46 +359,62 @@ function names(x, found = new Set()) {            // the saved rules and labels 
 function since(n, seen = new Set()) {             // which of them changed after step n
   const s = steps[n - 1]; if (!s) return [];
   const visit = key => { if (book.has(key) && !seen.has(key)) { seen.add(key); names(book.get(key).last.spec.rule).forEach(visit); } };
-  names(Object.values(s.spec).filter(Array.isArray)).forEach(visit); if (s.do === "rule") visit(s.spec.name);
+  names(Object.values(s.spec).filter(Array.isArray)).forEach(visit);
+  s.spec.show?.forEach(visit);
+  if (s.spec.name) visit(s.spec.name);
   return [...seen].filter(key => book.get(key).moved > n);
 }
 function stale(s) {                               // a finding is as old as the steps it cites
   const keys = s.do === "finding" ? [...new Set(s.spec.cites.flatMap(n => since(n)))] : since(s.n).filter(key => key !== s.spec.name);
-  return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "", `The definition of “${k}” changed in `, link(book.get(k).moved), "."]));
+  return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "",
+    book.get(k).last.do === "rule" ? "The definition of " : "Labels for ", `“${k}” changed in `, link(book.get(k).moved), "."]));
 }
 function entry(key, b) {
   const s = b.last, r = s.result, rule = s.do === "rule";
-  const head = el("summary", {}, el("strong", {}, key), el("small", {}, rule ? count(r.n, "row") + " matched" : count(b.labels.size, "row") + " labelled"));
+  const head = el("summary", {}, el("strong", {}, key), el("small", {}, rule ? count(r.n, "row") + " when saved" : N(b.labels.size) + " of " + count(total(), "row") + " labelled"));
   const source = soft(rule ? "Rule saved in " : "Labels last assigned in ", link(s.n));
-  if (rule) return [head, s.page.where ? condition(s.page.where, s.spec.rule, 0, false) : s.page.pick ?
-    [soft("Use the first matching category."), el("ul", {}, tests(s).map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
+  if (rule) return [head, s.page.where ? condition(s.page.where) : s.page.pick ?
+    [soft("Use the first matching category."), el("ul", {}, s.page.pick.map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
     p(s.page.say.slice(s.page.say.indexOf(": ") + 2)), source, stale(s)];
-  const values = new Map(), labels = [...b.labels.values()], unseen = b.unseen.filter(id => b.labels.has(id));
-  for (const [v] of labels) values.set(String(v), (values.get(String(v)) || 0) + 1);
-  return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className:"check"}, "No definition supplied")))),
+  const values = new Map(), labels = [...b.labels.values()], unseen = [...b.unseen].filter(id => b.labels.has(id));
+  for (const [v] of labels) values.set(name(v), (values.get(name(v)) || 0) + 1);
+  return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className: "check"}, "No definition supplied")))),
     source, unseen.length > 0 && check(`The agent labelled ${count(unseen.length, "row")} without first reading them in Quail.`)];
 }
 function note(s) {
   if (s.do !== "rule" && s.do !== "label") return;
-  const key = s.spec.name, b = book.get(key) || {moved: 0, means: {}, labels: new Map(), unseen: [], node: $("entries").appendChild(el("details", {className: "entry"}))};
-  for (const [id, v] of Object.entries(s.spec.labels || {})) { b.unseen = b.unseen.filter(u => u !== id); v[0] === null ? b.labels.delete(id) : b.labels.set(id, v); }
-  if (s.do === "label") b.unseen.push(...s.result.unseen);
+  const key = s.spec.name, b = book.get(key) || {moved: 0, means: Object.create(null), labels: new Map(), unseen: new Set(), node: $("entries").appendChild(el("details", {className: "entry"}))};
+  for (const [id, v] of Object.entries(s.spec.labels || {})) { b.unseen.delete(id); v[0] === null ? b.labels.delete(id) : b.labels.set(id, v); }
+  if (s.do === "label") s.result.unseen.forEach(id => b.unseen.add(id));
   const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
-  if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) : redefined || s.result.changed > 0)) b.moved = s.n;
+  if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) :
+      redefined || s.result.changed > 0 || s.result.total !== b.last.result.total)) b.moved = s.n;
   Object.assign(b.means, means); b.last = s; book.set(key, b);
 }
-function summary(fresh) {                         // findings and codebook; only what changed is replaced
-  const edited = fresh.some(s => s.do === "rule" || s.do === "label"), put = (node, kids) => node.replaceChildren(...kids.flat(6).filter(Boolean));
-  for (const s of steps) if (s.do === "finding" && (edited || fresh.includes(s)))
-    put($("step-" + s.n) || $("findings").appendChild(el("li", {id: "step-" + s.n})), [cited(s), loose(s), stale(s)]);
-  if (edited) for (const s of steps) { if (s.stale) { const old = s.stale; old.replaceWith(s.stale = stale(s) || el("p", {hidden: true})); } }
+function summary(fresh) {
+  const edited = fresh.some(s => s.do === "rule" || s.do === "label");
+  for (const s of fresh) if (s.do === "finding") {
+    const sources = s.page.passages;
+    $("findings").append(el("li", {id: "step-" + s.n, tabIndex: -1}, cited(s), loose(s),
+      s.stale = el("p", {hidden: true}), sources && el("details", {},
+        el("summary", {}, "Read " + count(sources.length, "source passage")), sources.map((q, i) => passage(s, q, i)))));
+  }
+  // Replace warnings independently so a focused citation survives a change of rule.
+  for (const s of edited ? steps : fresh) {
+    const warning = stale(s);
+    if (warning || !s.stale.hidden) s.stale.replaceWith(s.stale = warning || el("p", {hidden: true}));
+  }
   if (edited) for (const [key, b] of book) {
+    if (b.last.n <= steps.length - fresh.length && !since(b.last.n).length) continue;
     const focused = b.node.contains(document.activeElement);
-    put(b.node, entry(key, b));
-    if (focused) b.node.firstChild.focus({preventScroll:true});
+    b.node.replaceChildren(...entry(key, b).flat(Infinity).filter(Boolean));
+    if (focused) b.node.firstChild.focus({preventScroll: true});
   }
   $("find").textContent = "Findings (" + $("findings").childElementCount + ")";
-  for (const id of ["found", "book"]) $(id).hidden = document.querySelector(`nav a[href="#${id}"]`).hidden = id === "found" ? !$("findings").children.length : !book.size;
+  for (const id of ["found", "book"]) {
+    const empty = id === "found" ? !$("findings").children.length : !book.size;
+    $(id).hidden = document.querySelector('nav a[href="#' + id + '"]').hidden = empty;
+  }
 }
 
 const end = () => document.documentElement.scrollHeight - innerHeight - scrollY < 40;
@@ -318,13 +433,17 @@ function take(all) {
   $("cells").append(...cells.map(render)); summary(fresh);
   const file = opened()?.spec, last = steps.at(-1);
   document.title = $("title").textContent = file?.title || file?.file || "Quail";
+  if (first && location.hash) {
+    const t = $(location.hash.slice(1));
+    t?.focus({preventScroll: true});
+    t?.scrollIntoView();
+  }
   if (!first) {
-    for (const s of fresh) $("step-" + s.n)?.classList.add("new");
     if (place) scrollBy(0, place.getBoundingClientRect().top - was);
     if (follow && cells.length && !end()) $("step-" + cells[0].n).scrollIntoView();
     else if (!follow) unread += cells.length;
   }
-  $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
+  if (!first) $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
 }
 function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -332,7 +451,12 @@ function ago(ms) {
 }
 function jumpStatus() {
   if (end()) unread = 0;
-  $("jump").hidden = !unread || $("steps").getBoundingClientRect().top > innerHeight; $("jump").textContent = count(unread, "new step");
+  const jump = $("jump");
+  jump.hidden = !unread || $("steps").getBoundingClientRect().top > innerHeight;
+  if (!jump.hidden && jump.textContent !== N(unread) + " new") {
+    jump.textContent = N(unread) + " new";
+    jump.ariaLabel = count(unread, "new step");
+  }
 }
 function status() {
   jumpStatus();
@@ -357,6 +481,7 @@ $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ?
 $("jump").onclick = () => { const t = $("cells").children[$("cells").children.length - unread]; unread = 0; t.focus({preventScroll: true}); t.scrollIntoView(); status(); };
 addEventListener("scroll", jumpStatus, {passive: true});
 const snapshot = $("snapshot");
+$("fallback").remove();
 $("viewer").hidden = false;
 if (snapshot) {
   $("pause").hidden = true;
@@ -367,7 +492,6 @@ if (snapshot) {
   setInterval(status, 5000);
   tick();
 }
-$("fallback").remove();
 </script>
 </body>
 </html>
