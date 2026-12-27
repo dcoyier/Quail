@@ -523,3 +523,19 @@ def test_resume_selected_text(source: Path) -> None:
     assert "Bus late" in str(resumed.read(["a"]))
     assert "private@example.org" not in resumed.report().read_text()
     assert "4 steps reproduced" in verify(other)
+
+
+def test_full_reads_after_previews_keep_advancing(source: Path) -> None:
+    source.write_text("text\n" + ("word " * 100 + "end\n") * 8)
+    d = quail.open(source)
+    assert "8 clipped" in str(d.read(8))
+    first = d.read(2, full=True)
+    assert "6 not yet returned in full" in str(first)
+    d.read(first.ids)  # a later preview cannot erase the full read
+    rest = [quail.open(source).read(2, full=True) for _ in range(3)]
+    assert len({k for r in [first, *rest] for k in r.ids}) == 8
+    assert "0 not yet returned in full" in str(rest[-1])
+    for invalid in (lambda: d.read([1, "1"]), lambda: d.read(2, around=-1)):
+        with pytest.raises(quail.QuailError):
+            invalid()
+    verify(source)

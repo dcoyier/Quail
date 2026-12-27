@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 Expr = list[Any]
 Spec = dict[str, Any]
 BLANK = "(blank)"
+PREVIEW = 400
 WORD = re.compile(r"\b[^\W\d_]\w{2,}")  # same word boundaries as .has()
 
 
@@ -132,9 +133,11 @@ def _describe(t: Table, spec: Spec) -> dict[str, Any]:
 
 def _read(t: Table, spec: Spec) -> dict[str, Any]:
     matching = _rows(t, spec)
+    complete = spec["full"] and not t._legacy
+    seen = {i for i, whole in t._seen.items() if whole or not complete}
     if spec["chosen"]:  # pick against the state under the writer lock, including other readers
         n = spec.setdefault("limit", len(spec["rows"]))
-        asked: list[int] = t._pick(spec["scope"], spec["where"], n, spec["top"])
+        asked: list[int] = t._pick(matching, seen, n, spec["top"])
     else:
         asked = list(spec["asked"] if "asked" in spec else spec["rows"])
         if not set(asked).issubset(matching):
@@ -143,13 +146,18 @@ def _read(t: Table, spec: Spec) -> dict[str, Any]:
     near = (range(max(0, i - a), min(end, i + a + 1)) for i in (sorted(asked) if a else asked))
     spec["rows"] = list(dict.fromkeys(chain(*near)))
     spec["asked"] = asked
+    clipped = []
+    if not t._legacy and not complete and t._text not in spec["show"]:
+        text = t._columns[t._text].values
+        clipped = [i for i in spec["rows"] if len(str(text[i])) > PREVIEW]
     return {
         "n": len(matching),
         "of": len(t._rows(spec["scope"])),
         "asked": len(asked),
         "ids": [t._ids[i] for i in spec["rows"]],
-        "left": len(set(matching) - t._seen - set(spec["rows"])),
-        "again": sum(i in t._seen for i in spec["rows"]),
+        "left": len(set(matching) - seen - set(spec["rows"])),
+        "again": sum(i in seen for i in spec["rows"]),
+        **({"clipped": clipped} if clipped else {}),
     }
 
 
@@ -378,7 +386,7 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
         page["found"] = forms(t, where, kept)
     marks = [*patterns(t, where), *patterns(t, scope)]
     if do == "read":
-        size = None if spec["full"] and not t._legacy else 400
+        size = None if spec["full"] and not t._legacy else PREVIEW
         page["passages"] = [
             passage(t, i, marks, size) | {"show": [t._columns[c].values[i] for c in spec["show"]]}
             for i in spec["rows"]
@@ -670,7 +678,13 @@ def outcome(step: Step) -> Iterator[str]:
         case "read":
             again = f", {r['again']} shown before" if r["again"] else ""
             beside = f" with {spec['around']} either side" if spec["around"] else ""
-            yield f"{r['asked']} of {r['n']:,} rows{beside}{again}, {r['left']:,} still unseen"
+            full = " in full" if spec["full"] else ""
+            yield (
+                f"{r['asked']} of {r['n']:,} rows{beside}{again}, "
+                f"{r['left']:,} not yet returned{full}"
+            )
+            if clipped := r.get("clipped"):
+                yield f"{len(clipped)} clipped. Use read([id], full=True) for the rest"
         case "terms":
             if not r["n"] or not r["rest"]:
                 yield f"No comparison ({r['n']:,} rows vs {r['rest']:,})"

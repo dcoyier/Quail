@@ -171,7 +171,11 @@ class View:
         rank = self._expr(top) if top is not None else None
         # perform replaces the requested slots with actual row numbers under the journal lock.
         chosen = isinstance(which, int)
+        if type(around) is not int or around < 0 or (chosen and which < 0):
+            raise QuailError("Use nonnegative whole numbers for the sample and its neighbours")
         rows = range(which) if chosen else [table._row(i) for i in which]
+        if not chosen and len(rows) != len(set(rows)):
+            raise QuailError("Request each row id once")
         for name in show:
             if not isinstance(name, str):
                 raise QuailError('Give column names as strings, as in .read(8, "year")')
@@ -286,7 +290,7 @@ class Table(View):
         self._size = len(next(iter(self._columns.values())).values)
         self._memo: dict[str, list[Any]] = {}
         self._agent = os.environ.get("QUAIL_AGENT", "agent")
-        self._shown: dict[str, set[int]] = defaultdict(set)
+        self._shown: dict[str, dict[int, bool]] = defaultdict(dict)  # row -> returned in full
         self._means: dict[str, dict[str, str]] = defaultdict(dict)
         self._told: set[str] = set()
         self._applied = 0
@@ -394,11 +398,10 @@ class Table(View):
         return [hashlib.blake2b(name.encode(), digest_size=8).digest() for name in self._ids]
 
     @property
-    def _seen(self) -> set[int]:
+    def _seen(self) -> dict[int, bool]:
         return self._shown[self._agent]
 
-    def _pick(self, scope: Expr | None, where: Expr | None, n: int, top: Expr | None) -> list[int]:
-        rows, seen = self._rows(scope, where), self._seen
+    def _pick(self, rows: list[int], seen: set[int], n: int, top: Expr | None) -> list[int]:
         if top is None:
             return heapq.nsmallest(n, rows, key=lambda i: (i in seen, self._order[i]))
         score = self._values(top)
@@ -485,7 +488,10 @@ class Table(View):
                 self._means[spec["name"]].update(spec["means"])
                 self._memo.clear()
             case "read":
-                self._shown[step["by"]].update(i for i in spec["rows"] if i < self._size)
+                shown = self._shown[step["by"]]
+                clipped = set(step["result"].get("clipped", ()))
+                for i in spec["rows"]:
+                    shown[i] = shown.get(i, False) or i not in clipped
 
     # Writing
 

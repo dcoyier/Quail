@@ -249,7 +249,8 @@ const answer = {
   open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file. Suffixes such as ~2 distinguish them."),
   count: (s, r) => r.groups && groups(s, r), rule,
   read: (s, r) => [
-    r.left > 0 && soft(count(r.left, "matching row") + " still unseen by this agent."),
+    r.left > 0 && soft(count(r.left, "matching row") + " not yet returned" + (s.spec.full ? " in full." : ".")),
+    r.clipped?.length && soft(count(r.clipped.length, "row") + " shown only in part."),
     s.page.passages.slice(0, first(s)).map((q, i) => passage(s, q, i))
   ],
   terms: (s, r) => {
