@@ -39,7 +39,7 @@ section{margin-top:2.2rem}
 #fallback>p{color:var(--soft);margin-top:1.5rem}
 #findings li{font-size:1.05rem;line-height:1.64;text-wrap:pretty}
 #findings li+li,#fallback li+li{margin-top:1.1rem}
-#findings details{margin-top:.25rem}
+#findings details{margin-top:.25rem;scroll-margin-bottom:1rem}
 #findings figure,#fallback figure{margin:.5rem 0 .9rem}
 #findings mark{color:var(--fg);background:linear-gradient(transparent 76%,var(--match) 76%)}
 #findings blockquote{color:var(--soft)}
@@ -69,7 +69,7 @@ details[open]>summary::before{transform:rotate(135deg);vertical-align:.25em}
 .step>:not(.claim)+*,.step:target>.claim+*,.step details[open]>*+*{margin-top:.9rem}
 .step>.head+*{margin-top:.5rem}
 .claim{line-height:1.8;padding:.72rem .9rem;background:var(--tint)}
-.claim a:not(.ref){margin-left:.4rem;white-space:nowrap}
+.claim a:not(.ref){white-space:nowrap}
 :not(:target)>.claim{display:none}
 .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.1rem .8rem}
 .no{font-weight:450;margin-right:.5rem;letter-spacing:0;white-space:nowrap}
@@ -88,16 +88,19 @@ th:not(:first-child),td{overflow-wrap:normal}
 td{white-space:nowrap}
 .categories tr>:nth-child(2){white-space:normal;text-align:left;overflow-wrap:anywhere}
 tbody tr:hover>*{background:var(--tint)}
-thead th{vertical-align:bottom;font-weight:590}
+thead th{vertical-align:bottom;font-weight:590;border-bottom:1px solid color-mix(in srgb,var(--soft) 40%,var(--line))}
 tbody tr{border-top:1px solid var(--line)}
 td small{display:inline-block;font-size:.92em;min-width:7ch}
 .more+.table{margin-top:.3rem}
 .more small{font-weight:400}
-figure{border-left:2px solid var(--line);padding-left:1rem}
-figure:target{border-color:var(--link)}
-figure>.claim{margin-bottom:.65rem}
+blockquote,figcaption{border-left:2px solid var(--line);padding-left:1rem}
+figure:target:not(:focus-visible)>:not(.claim){border-color:var(--link)}
+.origin,.meaning{display:none}
+figure:target:not(:has(.claim)) .origin{display:inline}
+figure:target .meaning{display:block}
+figure>.claim{margin-bottom:.9rem}
 blockquote{font:1.05rem/1.58 var(--serif);white-space:pre-wrap}
-figcaption{margin-top:.2rem}
+figcaption{padding-top:.2rem;text-wrap:pretty}
 figcaption a{white-space:nowrap;padding-block:.22rem}
 figcaption strong{color:var(--fg)}
 code{display:block;padding:.7rem 1rem;background:color-mix(in srgb,var(--fg) 4%,var(--bg));font:.84rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
@@ -182,6 +185,7 @@ const p = (...kids) => el("p", {}, ...kids), soft = (...kids) => el("p", {classN
 const small = (...kids) => el("small", {}, ...kids), bold = t => el("strong", {}, t);
 const link = (n, text) => el("a", {href: "#step-" + n}, text || "step " + n);
 const check = (...kids) => el("p", {className: "check"}, ...kids);
+const byline = s => s.by !== "agent" && soft("By " + s.by);
 
 const HEADS = {
   "all of these are true": "Match all", "at least one of these is true": "Match any",
@@ -235,15 +239,15 @@ function table(s, headings, list, draw) {
   return [more, box];
 }
 function range(k, e) {
-  return e[0] === "step" && Number.isInteger(k) && Number.isInteger(e[2]) && e[2] > 1
-    ? k + "–" + (k + e[2] - 1) : name(k);
+  if (e[0] !== "step" || !Number.isInteger(k) || e[2] <= 1) return name(k);
+  return e[1][0] === "col" && e[1][1] === "year" ? k + "–" + (k + e[2] - 1) : k + " to under " + (k + e[2]);
 }
 function groups(s, r) {
   const by = s.spec.by, first = r.share_of === "first", rates = first || r.share_of === "group";
-  const title = s.page.by.map((t, i) => by[i][0] === "step" ? t.split(",")[0] : t).join(", ");
+  const fields = s.page.by.map((t, i) => by[i][0] === "step" ? t.slice(0, t.lastIndexOf(",")) + (by[i][2] > 1 ? " range" : "") : t);
+  const title = fields.join(", ");
   const columns = [title.charAt(0).toUpperCase() + title.slice(1), "Of " + N(r.n) + (s.spec.where ? " matches" : " rows")];
-  const one = by[0][0] === "col" && (first || by.length === 1);
-  if (rates) columns.push("Within " + (one ? s.page.by[0] : "group"));
+  if (rates) columns.push(first ? "Within " + fields[0] : "Match rate");
   return table(s, columns, r.groups, ([key, n, of]) => {
     const cells = [key.map((v, i) => range(v, by[i])).join(", "), [bold(N(n)), r.n > 0 && [" ", small("(" + pct(n, r.n) + ")")]]];
     if (rates) cells.push([N(n) + " of " + N(of), " ", small("(" + pct(n, of) + ")")]);
@@ -313,11 +317,13 @@ function passage(s, q, i) {
   const label = "label" in q ? (q.label === null ? "Label removed" : name(q.label)) :
     s.spec.around && s.spec.asked ? (s.spec.asked.includes(s.spec.rows[i]) ? "Selected" : "Context") : "";
   const quote = q.quote && q.text.length < 2 && " “" + s.spec.labels[q.id][1] + "”";
-  const links = s.result.sources?.[q.id].map(n => [" · ", reference(s, n, q.id)]);
+  const links = s.result.sources?.[q.id].map(n => [" · ", reference(s, n, q.id, true)]);
   const target = (s.do === "read" || s.do === "label") && {id: "step-" + s.n + "-row-" + (i + 1), tabIndex: -1};
+  const origin = target && el("span", {className: "origin"}, "Step " + s.n + " · ");
+  const meaning = q.meaning && el("span", {className: "meaning"}, q.meaning);
   return el("figure", target,
     el("blockquote", {dir: "auto"}, q.text.map((t, j) => j % 2 ? el("mark", {}, t) : t)),
-    el("figcaption", {}, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links));
+    el("figcaption", {}, origin, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links, meaning));
 }
 function proof(s) {
   const {found, near, passages = [], where, scope, code} = s.page, r = s.result;
@@ -360,7 +366,7 @@ function render(s) {
       where && condition(where, scope?.n ?? total())),
     s.page.warnings?.map(w => check(w)),
     plain && !s.page.pick && p(plain.slice(1).join(": ")), answer[s.do]?.(s, s.result),
-    s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
+    s.stale = el("p", {hidden: true}), proof(s), byline(s));
 }
 
 // Keep the sentence with its evidence, including links to any other steps it cites.
@@ -369,14 +375,14 @@ function destination(hash) {
   if (details) details.open = true;
   return target;
 }
-function reference(s, n, row) {
+function reference(s, n, row, caption = false) {
   const a = link(n, "Step " + n);
-  if (row == null) a.className = "ref";
-  else {
+  if (!caption) a.className = "ref";
+  if (row != null && s.result.sources[row].includes(n)) {
     const step = steps[n - 1], i = step.page.passages?.findIndex(p => p.id === row);
     if (i >= 0) {
       a.hash += "-row-" + (i + 1);
-      a.textContent = (step.do === "label" ? "Labelled" : "Shown") + " in step " + n;
+      if (caption) a.textContent = (step.do === "label" ? "Labelled" : "Shown") + " in step " + n;
       a.ariaLabel = a.textContent + ", row " + row;
     }
   }
@@ -385,16 +391,16 @@ function reference(s, n, row) {
     const target = destination(a.hash);
     if (!target?.closest(".step")) return;
     $("claim")?.remove();
-    target.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n), " ", link(s.n, "Back to finding")));
+    target.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n, row), " ", link(s.n, "Back to finding")));
   };
   return a;
 }
-function cited(s, here) {
+function cited(s, here, row) {
   const parts = s.spec.text.split(s.v === 2 ? /\[#(\d+)\]/ : /\[?#(\d+)\]?/);
   return parts.map((t, i) => {
     if (!(i % 2)) return i < parts.length - 1 ? t.replace(/ $/, "\u00a0") : t;
     const n = Number(t);
-    return n === here ? el("span", {className: "ref"}, "Step " + n) : reference(s, n);
+    return n === here ? el("span", {className: "ref", "aria-current": "step"}, "Step " + n) : reference(s, n, row);
   });
 }
 const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
@@ -439,14 +445,18 @@ function note(s) {
   if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) :
       redefined || s.result.changed > 0 || s.result.total !== b.last.result.total)) b.moved = s.n;
   Object.assign(b.means, means); b.last = s; book.set(key, b);
+  // Capture each definition when the label was assigned, before a later edit changes it.
+  for (const q of s.page.passages || []) if (q.label != null) q.meaning = b.means[name(q.label)];
 }
 function summary(fresh) {
   const edited = fresh.some(s => s.do === "rule" || s.do === "label");
   for (const s of fresh) if (s.do === "finding") {
     const sources = s.page.passages;
+    const show = {ontoggle() { if (this.open && this.contains(document.activeElement)) this.scrollIntoView({block: "nearest"}); }};
     $("findings").append(el("li", {id: "step-" + s.n, tabIndex: -1}, cited(s), loose(s),
-      s.stale = el("p", {hidden: true}), sources && el("details", {},
-        el("summary", {}, "Read " + count(sources.length, "source passage")), sources.map((q, i) => passage(s, q, i)))));
+      s.stale = el("p", {hidden: true}), sources && el("details", show,
+        el("summary", {}, sources.length === 1 ? "Read source passage" : "Read " + count(sources.length, "source passage")),
+        sources.map((q, i) => passage(s, q, i))), byline(s)));
   }
   // Replace warnings independently so a focused citation survives a change of rule.
   for (const s of edited ? steps : fresh) {
