@@ -268,6 +268,7 @@ const answer = {
   agree: (s, r) => [
     r.kappa !== null && p("Kappa " + r.kappa, small("  0 is chance, 1 is perfect")),
     r.unpaired > 0 && check(count(r.unpaired, "row") + " left out, with only one answer"),
+    r.neither > 0 && soft(count(r.neither, "row") + " omitted because both answers are blank."),
     table(s, ["Answers", "Rows", "Share"], r.cells, ([a, b, n]) =>
       [a === b ? "Both " + name(a) : "First " + name(a) + ", second " + name(b), N(n), pct(n, r.n)])
   ],
@@ -327,6 +328,7 @@ function render(s) {
     (scope || where) && el("div", {className: "test"},
       scope && condition(scope, total(), total(), scope.parts ? "Scope ·" : "Start where"),
       where && condition(where, scope?.n ?? total())),
+    s.page.warnings?.map(w => check(w)),
     plain && !s.page.pick && p(plain.slice(1).join(": ")), answer[s.do]?.(s, s.result),
     s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
 }

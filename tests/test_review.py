@@ -66,3 +66,20 @@ def test_years_in_a_finding_are_looked_up_too(tmp_path: Path) -> None:
     n = r.step["n"]
     d.finding(f"Trees appeared once, in 1994 and 1971 [#{n}]")
     assert d.step(n + 1).step["result"]["loose"] == ["1971"]
+
+
+def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None:
+    d = study(tmp_path, "text\ngood\nnot good\ngood here\nfair\n")
+    d.label("tone", {1: "positive", 2: "negative"})
+    d.liked = d.tone == "positive"
+    good = d.text.has("good")
+    known = d[good & ~d.tone.blank()][d.tone != "positive"].count()
+    assert known.n == 1 and "without" not in str(known)
+    for test in (d.tone != "positive", ~d.liked):
+        r = d[good][test].count()
+        assert r.n == 2 and "Includes 1 row without a “tone” label" in str(r)
+        assert r.step["page"]["warnings"][0] in str(d.step(r.step["n"]))
+    d.label("second", {1: "positive"})
+    assert "1 with neither value" in str(d[good].agree("tone", "second"))
+    d.label("tone", {3: "positive"})
+    assert "without" not in str(d[good][~d.liked].count())

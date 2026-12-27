@@ -73,12 +73,12 @@ def _open(t: Table, spec: Spec) -> dict[str, Any]:
     return {"rows": t._size, "columns": list(t._columns), "repeated_ids": t._repeated}
 
 
-def _inputs(t: Table, e: Expr) -> Iterator[str]:
+def _inputs(t: Table, e: Expr, *, follow_pick: bool = False) -> Iterator[str]:
     """Follow saved expressions back to their source fields or assigned categories."""
     for name in columns(e):
         rule = t._columns[name].rule
-        if rule and rule[0] != "pick":
-            yield from _inputs(t, rule)
+        if rule and (follow_pick or rule[0] != "pick"):
+            yield from _inputs(t, rule, follow_pick=follow_pick)
         else:
             yield name
 
@@ -204,7 +204,10 @@ def _agree(t: Table, spec: Spec) -> dict[str, Any]:
     kappa = None if chance == 1 else round((same / n - chance) / (1 - chance), 3)
     table = sorted(([x, y, c] for (x, y), c in cells.items()), key=lambda r: (-r[2], str(r[:2])))
     omitted = sum((x is None) != (y is None) for x, y in pairs)
-    return {"n": n, "same": same, "kappa": kappa, "cells": table, "unpaired": omitted}
+    result = {"n": n, "same": same, "kappa": kappa, "cells": table, "unpaired": omitted}
+    if not t._legacy and (neither := len(pairs) - n - omitted):
+        result["neither"] = neither
+    return result
 
 
 def _rule(t: Table, spec: Spec) -> dict[str, Any]:
@@ -384,6 +387,14 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
         kept = t._rows(scope, where)
         page["where"] = measured(t, where, base)
         page["found"] = forms(t, where, kept)
+        if not t._legacy:
+            # A negated judgement can include rows nobody has coded, even via a saved rule.
+            used = {k for e in (scope, where) if e for k in _inputs(t, e, follow_pick=True)}
+            for k in sorted(used):
+                col = t._columns[k]
+                if col.origin == "supplied" and (n := sum(col.values[i] is None for i in kept)):
+                    note = f"Includes {rows_word(n)} without a {say(k)} label."
+                    page.setdefault("warnings", []).append(note)
     marks = [*patterns(t, where), *patterns(t, scope)]
     if do == "read":
         size = None if spec["full"] and not t._legacy else PREVIEW
@@ -700,7 +711,8 @@ def outcome(step: Step) -> Iterator[str]:
             same = f"{r['same']:,}/{r['n']:,} agree ({share(r['same'], r['n'])})"
             kappa = "undefined" if r["kappa"] is None else r["kappa"]
             omitted = f", {r['unpaired']:,} omitted with one value" if r["unpaired"] else ""
-            yield f"{same}, kappa {kappa}{omitted}"
+            neither = f", {r['neither']:,} with neither value" if "neither" in r else ""
+            yield f"{same}, kappa {kappa}{omitted}{neither}"
             yield f"{english(spec['a'])} | {english(spec['b'])}"
             for x, y, c in r["cells"][:12]:
                 yield f"{name(x)} | {name(y)} {c:,}"
@@ -745,7 +757,10 @@ def brief(t: Table, step: Step, first: bool = True) -> str:
         if page.get("found"):
             found = [f"{' '.join(w.split())[:64]} {n}" for w, n in page["found"][:8]]
             lines.append("uses: " + ", ".join(found) + (", …" if len(page["found"]) > 8 else ""))
-        lines.extend(dict.fromkeys(_doubts(t, where, page.get("where"))))
+        lines.extend(
+            dict.fromkeys(_doubts(t, where, None if page.get("warnings") else page.get("where")))
+        )
+    lines.extend(page.get("warnings", []))
     return f"#{step['n']} " + "\n".join(lines)
 
 
