@@ -179,12 +179,13 @@ def _terms(t: Table, spec: Spec) -> dict[str, Any]:
     a, b = len(inside), len(scope) - len(inside)
     if not a or not b:
         return {"n": a, "rest": b, "words": []}
+    minimum = max(3, a // 500)
     for i in scope:
         terms = {w.lower() for w in WORD.findall(str(text[i]))} if text[i] is not None else set()
         (here if i in inside else there).update(terms)
     ranked = []
     for word, n in here.items():
-        if n >= max(3, a // 500):
+        if n >= minimum:
             m = there[word]
             share = (n + m) / (a + b)
             if n * b > m * a:
@@ -195,6 +196,7 @@ def _terms(t: Table, spec: Spec) -> dict[str, Any]:
         "n": a,
         "rest": b,
         "words": [[w, n, m] for z, w, n, m in ranked[: spec["limit"]] if z > 2],
+        **({} if t._legacy else {"minimum": minimum}),
     }
 
 
@@ -769,8 +771,10 @@ def outcome(step: Step) -> Iterator[str]:
         case "terms":
             if not r["n"] or not r["rest"]:
                 yield f"No comparison ({r['n']:,} rows vs {r['rest']:,})"
+            elif r["n"] < 3:
+                yield f"Only {rows_word(r['n'])} selected. A word needs at least 3"
             else:
-                yield f"Words (3+ characters) by row share here/rest ({r['n']:,}/{r['rest']:,})"
+                yield f"Rows containing each word, selected/rest ({r['n']:,}/{r['rest']:,})"
                 yield (
                     ", ".join(
                         f"{w} {share(a, r['n'])}/{share(b, r['rest'])}" for w, a, b in r["words"]

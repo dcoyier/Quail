@@ -209,7 +209,9 @@ class View:
         return self._do("read", rows=rows, chosen=chosen, **spec)
 
     def terms(self, n: int = 15) -> Result:
-        """Words that are unusually common in these rows, compared with the rest of the scope."""
+        """Words found in a larger share of these rows than in the rest of the scope."""
+        if type(n) is not int or n < 1:
+            raise QuailError("Choose a positive number of words, as in .terms(10)")
         return self._do("terms", limit=n)
 
     def agree(self, a: Any, b: Any) -> Result:

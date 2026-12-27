@@ -357,8 +357,9 @@ const answer = {
   ],
   terms: (s, r) => {
     if (!r.n || !r.rest) return soft("No comparison. " + count(r.n, "selected row") + ", " + count(r.rest, "other row") + ".");
+    if (r.n < 3) return soft("Too few rows to compare. A word must appear in at least three selected rows.");
     if (!r.words.length) return soft("No words met the cutoff.");
-    return table(s, ["Word", "In " + N(r.n) + " selected", "In " + N(r.rest) + " others"], r.words,
+    return table(s, ["Word", "In " + N(r.n) + " selected rows", "In " + N(r.rest) + " other rows"], r.words,
       ([w, a, b]) => [w, [N(a), " ", small(pct(a, r.n))], [N(b), " ", small(pct(b, r.rest))]]);
   },
   describe: (s, r) => {
@@ -425,6 +426,10 @@ function proof(s) {
     soft(count(m.n, "row") + " failed only test " + (m.fails + 1) + ". " + where.parts[m.fails].say), passage(s, m.passage))));
   if (s.do === "open") out.push(soft("Passages are excerpts from this version of the source file."),
     soft("Columns · " + r.columns.join(", ")), soft("Source fingerprint · " + s.spec.hash));
+  if (r.minimum) out.push(
+    soft("Each word counts once per row. Longer rows give it more chances to appear."),
+    soft("Quail ranks words of three or more characters found in at least " + N(r.minimum) +
+      " selected rows. It uses a pooled two-proportion z-score above 2 as a guide for further reading."));
   if (code) out.push(el("code", {}, code));
   const rest = passages.length - start, noun = {read: "more row", label: "labelled row"}[s.do] || "example";
   const what = [rest > 0 && count(rest, noun), near?.length > 0 && count(near.length, "excluded example")].filter(Boolean);
