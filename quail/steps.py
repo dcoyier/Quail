@@ -125,7 +125,8 @@ def _describe(t: Table, spec: Spec) -> dict[str, Any]:
     for key, members in grouped.items():
         have = [values[i] for i in members if isinstance(values[i], (int, float))]
         if have:
-            middle = [round(statistics.fmean(have), 3), statistics.median(have)]
+            mean = statistics.fmean(have)
+            middle = [round(mean, 3) if t._legacy else mean, statistics.median(have)]
             groups.append([list(key), len(have), *middle, min(have), max(have)])
     groups.sort(key=lambda g: _in_order(tuple(g[0]), g[1]))
     return {"n": len(rows), "rows": _digest(list(grouped.items())), "groups": groups}
@@ -214,7 +215,8 @@ def _rule(t: Table, spec: Spec) -> dict[str, Any]:
     new = t._values(spec["rule"])
     if not is_condition(spec["rule"]):
         filled = Counter(v for v in new if v is not None)
-        few = filled.most_common() if len(filled) <= 20 else []
+        categories = not t._legacy and spec["rule"][0] == "pick"
+        few = filled.most_common() if categories or len(filled) <= 20 else []
         return {
             "n": sum(filled.values()),
             "of": t._size,
@@ -344,7 +346,15 @@ def _finding(t: Table, spec: Spec) -> dict[str, Any]:
         if excerpt.search(str(text), match.start() + 1):
             raise QuailError(f"Those words occur twice or more in {k!r}. Quote more context")
     loose = []
-    for found in NUMBER.findall(re.sub(token, " ", spec["text"])):
+    for item in NUMBER.finditer(re.sub(token, " ", spec["text"])):
+        found = item.group()
+        if (
+            not t._legacy
+            and found.endswith("%")
+            and item.string[item.start() - 1 : item.start()] in ("<", ">")
+        ):
+            if any(item.string[item.start() - 1 : item.end()] == _percent(r) for r in rates):
+                continue
         plain = found.rstrip("%").replace(",", "").replace("−", "-")
         places = len(plain.partition(".")[2])
         pool = rates if found.endswith("%") else known
@@ -665,11 +675,17 @@ def typed(t: Table, do: str, spec: Spec) -> str:
 # For the agent
 
 
+def _percent(p: float) -> str:
+    """Use the same precision and rounding as the reader. Reserve 0 and 100 for exact rates."""
+    if 0 < p < 0.1:
+        return "<0.1%"
+    if 99.9 < p < 100:
+        return ">99.9%"
+    return f"{int(p * 10 + 0.5) / 10:.1f}%"
+
+
 def share(n: int, of: int) -> str:
-    if not of:
-        return "–"
-    digits = 3 if 0 < min(n, of - n) * 2000 < of else 1
-    return f"{100 * n / of:.{digits}f}%"
+    return _percent(100 * n / of) if of else "–"
 
 
 def outcome(step: Step) -> Iterator[str]:
@@ -682,8 +698,10 @@ def outcome(step: Step) -> Iterator[str]:
                 yield from _table(spec, r)
         case "describe":
             yield f"{english(spec['value'])}: n, mean, median, min, max"
-            for key, *ns in r["groups"]:
-                yield " ".join([*map(name, key), *(f"{x:,}" for x in ns)])
+            for key, n, mean, *rest in r["groups"]:
+                yield " ".join(
+                    [*map(name, key), f"{n:,}", f"{mean:,.7g}", *(f"{x:,}" for x in rest)]
+                )
             if missing := r["n"] - sum(g[1] for g in r["groups"]):
                 yield f"{missing:,} blank or nonnumeric"
         case "read":
@@ -722,7 +740,9 @@ def outcome(step: Step) -> Iterator[str]:
             change = f" (was {r['was']:,}: +{r['added']:,} −{r['removed']:,})" if "was" in r else ""
             yield f"{spec['name']} saved: {r['n']:,} of {r['of']:,} rows{change}"
             if r.get("groups"):
-                yield ", ".join(f"{name(k[0])} {c:,}" for k, c, _ in r["groups"])
+                groups = r["groups"]
+                more = f", … {len(groups) - 12} more" if len(groups) > 12 else ""
+                yield ", ".join(f"{name(k[0])} {c:,}" for k, c, _ in groups[:12]) + more
         case "label":
             tally = ", ".join(f"{k} {n}" for (k,), n, _ in r["values"][:12])
             yield f"{spec['name']}: {tally}. {r['quoted']} quoted, {r['total']} labelled in all"

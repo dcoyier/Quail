@@ -140,8 +140,11 @@ const N = x => typeof x === "number" ? format.format(x) : String(x);
 const count = (n, word) => N(n) + " " + word + (n === 1 ? "" : "s");
 const name = v => v === null ? "(blank)" : v === true ? "True" : v === false ? "False" : String(v);
 function pct(n, of) {
-  const edge = Math.min(n, of - n);
-  return of ? (100 * n / of).toFixed(0 < edge && edge * 2000 < of ? 3 : 1) + "%" : "–";
+  if (!of) return "–";
+  const p = 100 * n / of;
+  if (0 < p && p < .1) return "<0.1%";
+  if (99.9 < p && p < 100) return ">99.9%";
+  return (Math.round(p * 10) / 10).toFixed(1) + "%";
 }
 let batch = [], steps = [], run = null, book = new Map(), unread = 0, misses = 0, paused = false, busy = false, timer;
 const opened = () => steps[0], total = () => opened()?.result.rows ?? 0;
@@ -227,7 +230,7 @@ function groups(s, r) {
 }
 function rule(s, r) {
   if (s.page.pick) {
-    // The journal omits the distribution for rules with more than 20 populated categories.
+    // Early journals omit the distribution for more than 20 populated categories.
     const counts = new Map(r.groups.map(([[k], n]) => [name(k), n]));
     const measured = !r.distinct || counts.size, columns = ["Category", "Condition"];
     if (measured) columns.push("Rows");
@@ -250,7 +253,7 @@ const answer = {
   count: (s, r) => r.groups && groups(s, r), rule,
   read: (s, r) => [
     r.left > 0 && soft(count(r.left, "matching row") + " not yet returned" + (s.spec.full ? " in full." : ".")),
-    r.clipped?.length && soft(count(r.clipped.length, "row") + " shown only in part."),
+    r.clipped?.length > 0 && soft(count(r.clipped.length, "row") + " shown only in part."),
     s.page.passages.slice(0, first(s)).map((q, i) => passage(s, q, i))
   ],
   terms: (s, r) => {

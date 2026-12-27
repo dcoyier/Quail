@@ -83,3 +83,13 @@ def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None
     assert "1 with neither value" in str(d[good].agree("tone", "second"))
     d.label("tone", {3: "positive"})
     assert "without" not in str(d[good][~d.liked].count())
+
+
+def test_small_nonzero_values_and_exact_endpoints(tmp_path: Path) -> None:
+    d = study(tmp_path, "text,x\nhit,0.1\n" + "other,0\n" * 4000)
+    assert "<0.1%" in str(d[d.text.has("hit")].count())
+    assert ">99.9%" in str(d[~d.text.has("hit")].count())
+    d.finding("The rule matched <0.1% of rows [#2].")
+    assert not d.step(4).step["result"]["loose"]
+    assert d.describe("x")[()].mean == pytest.approx(0.1 / 4001)
+    assert d.report().exists()
