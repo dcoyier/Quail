@@ -1,105 +1,126 @@
 <p align="center">
-  <img src="quail.png" alt="Quail">
+  <img src="quail.png" width="96" alt="">
 </p>
 
 # Quail
 
-## **Best Poster, US-RSE ’26:** [Introducing Quail: An Environment for Agentic Qualitative Analysis](https://doi.org/10.5281/zenodo.23465689)
+Quail is a small Python language for coding agents doing qualitative research.
+Give an agent a question and a CSV. Get back a report where you can follow a
+claim to the exact words, see how the agent chose those passages and check
+what changed its mind.
 
-Quail is a small Python language for analysing collections of texts. An AI agent
-writes it. Anyone can read what it did.
+**[Download Quail](https://github.com/dcoyier/Quail/archive/refs/heads/feature/quail-live-viewer.zip)**
+· **[Example report](examples/viewer-demo.html)**
+
+On GitHub, choose **Download raw file** on the report page. Open the saved
+HTML in your browser. It works offline.
+
+## Try it without writing code
+
+Use an assistant that can unpack a ZIP, run Python 3.11 or later and return
+files. These capabilities vary by app and workspace. Quail needs no external
+packages, API keys or network connection.
+
+Attach the project ZIP and try this with the six fictional replies inside.
+
+> Unpack Quail and read quail/SKILL.md. Use examples/notes.csv to find out
+> whether parking caused trouble. Read the replies, look for a counterexample
+> and check what a search for “parking” missed. Give me a short answer with
+> its limits and return the Quail HTML report.
+
+Open **Findings** to see the answer. Follow a step number to inspect a
+calculation, or use the link under a quote to read the source passage.
+**Codebook** explains the search rules and the labels the agent applied.
+**Steps** shows the work in order, including earlier attempts.
+
+For your own study, give the agent a UTF-8, comma-separated CSV and tell it
+what one row represents. Use only data you can share with that assistant.
+Remove identifying details first, including from row IDs and free text.
+**Review the report before sharing it.** It contains the history, including
+uncited excerpts, labels and any full passages requested.
+
+## How a study works
+
+From an unpacked checkout, an agent can import Quail directly. A rule finds
+candidates. A label records a judgment. A result keeps the evidence for one
+step, even if the rule changes later.
 
 ```python
 import quail
-d = quail.open("sotu.csv", title="Security in State of the Union addresses")
 
-security = d.text.has("terror*", "national security")
-print(d[security & (d.year >= 2001) & (d.speaker != "George W. Bush")].count(by="speaker"))
+d = quail.open("examples/notes.csv", title="Does parking cause trouble?")
+d.parking = d.text.has("parking")
+r = d[d.parking].read(4)
+print(r)
 ```
 
-The agent gets a short table back. The researcher gets a page beside the CSV that
-says, for the same step:
-
-> **Count rows by speaker** · 83 of 26,067
->
-> Rows where all of these are true:
-> 1. text has at least one of: a word starting with “terror”; the phrase “national security” · 331 left
-> 2. year is at least 2001 · 239 left
-> 3. speaker is not “George W. Bush” · 83 left
-
-## Watching an analysis
-
-Open `sotu.quail/watch.html` in a browser. There is nothing to install or start,
-and it works offline. The page follows the analysis as it happens. For each step
-it shows the condition in English with a count beside each part, the answer, and
-the evidence: the exact words a wildcard matched, passages that were kept, and
-near misses that failed on one condition only.
-
-Give the study a title when you first open the CSV. If you leave it out, the
-viewer uses the file name. Each call to `d.finding()` adds one bullet to Findings.
-Click a citation to read the step behind it. Open a name in the Codebook to see
-its current definition and the step that saved it.
+Two replies use the word. One says parking was easy. Another reply describes
+a full garage without using the word at all.
 
 ```python
-d.finding("Excluding George W. Bush leaves 83 matching statements. [#2]")
+other = d[~d.parking & d.text.has("garage*")].read(4)
+print(other)
+d.finding(
+    f"Of {r.n} replies mentioning parking, one described an easy experience {r.cite}. "
+    f"The search missed someone who found the garage full {other.cite}.",
+    quotes={"c": "Parking was easy.", "e": "The garage was full."},
+)
+print(d.report())
 ```
 
-The viewer flags several cases worth a second look.
+See the [agent instructions](quail/SKILL.md) and [one-page guide](quail/GUIDE.md)
+for coding, comparisons and reading surrounding rows. Run `python -m quail guide`
+from the checkout. For other working directories, install this checkout with
+`python -m pip install .`. The package called `quail` on PyPI is unrelated.
 
-- labels given to rows the agent was never shown, or never defined
-- numbers in a finding that are not in the steps it cites
-- steps that used a rule which has changed since
-- values that were taken out into ordinary Python
+## Watch, share or continue
 
-The English is generated from the expression that ran, not written by the agent.
-Every operation is defined together with its wording, so none can run without
-one. Writing the page costs the agent nothing: its evidence stays out of the
-agent's context, apart from the matched wording and short warnings.
+- **Watch locally.** Open `examples/notes.quail/watch.html` beside the CSV
+  while the agent works. Keep it with its trusted `journal.js`. No server is needed.
+- **Share a snapshot.** `d.report()` replays the study and saves a standalone
+  `report.html`. A reader needs only that file. Open HTML from trusted sources.
+- **Continue.** Reopen the CSV in the same folder. In a fresh folder, give the
+  agent the unchanged CSV, the report and the same version of Quail. Use
+  `quail.open("notes.csv", resume="report.html")` once. Quail checks the file
+  fingerprint and replays the steps before accepting the study.
+- **Verify.** Run `python -m quail verify examples/notes.csv` against the
+  original CSV and its study folder. Set `QUAIL_AGENT` to distinguish writers.
+  On Windows use one writer at a time.
 
-## Using it with an agent
+Only operations run through Quail appear in the journal. A recorded read
+establishes which text Quail returned. Word searches miss other ways of saying
+the same thing. The report flags changed definitions, missing labels and figures it
+cannot find in cited steps. A figure can still refer to the wrong group.
+Replay checks reproducibility. Someone with write access can alter the record.
 
-Quail needs Python 3.11 or later and has no other dependencies.
+<details>
+<summary>Package the agent skill or reproduce the example report</summary>
+
+From a clean Git checkout, this makes one folder containing the skill,
+the Python package and the viewer. It works with tools that accept
+[Agent Skills](https://agentskills.io/specification) and can run Python.
 
 ```sh
-git clone --depth 1 https://github.com/dcoyier/Quail.git
-pip install ./Quail
-python -m quail guide      # the whole language on one page
+git archive -o quail.zip --prefix=quail/ --add-file=LICENSE --prefix= HEAD quail
 ```
 
-Add this to the agent's instructions:
-
-> Analyse the texts with Quail. Run `python -m quail guide` first. Every number
-> you report must cite its step, as in [#12].
-
-The second rule does the work. The agent may use any Python it likes, but a number
-that Quail did not produce is flagged when it is cited.
-
-## How it works
-
-Each step is one line in `sotu.quail/journal.js`: the instruction, its result and
-the evidence. That file is the record, the saved state and the page's data. A new
-process, or another agent, opens the same CSV and carries on with the same rules
-and labels. Set `QUAIL_AGENT` to a different name for each agent to tell them apart.
-
-A study belongs to one exact version of its CSV. If the file changes, Quail
-refuses to continue, so that labels can never end up on the wrong passages.
+To reproduce the speech study, save the [source CSV](https://minio.la.utexas.edu/compagendas/datasetfiles/US-Exec_SOTU_2025.csv)
+in a fresh directory and pass its path to [the script](examples/demo.py).
 
 ```sh
-python -m quail verify sotu.csv    # re-run every step and compare
+python -m examples.demo path/to/US-Exec_SOTU_2025.csv
 ```
 
-`verify` needs only the CSV and the journal, not the agent or its scripts.
+The script creates `sotu.csv` and `sotu.quail/report.html` beside the download.
+It repeats the original study’s Latin-1 conversion, including punctuation
+artifacts, and keeps 26,067 nonempty statements. A statement can be part of
+a sentence. Compare the cited passage with the [archived 2015 address](https://obamawhitehouse.archives.gov/the-press-office/2015/01/20/remarks-president-state-union-address-january-20-2015).
 
-## What it does not do
+Data from Bryan D. Jones, Frank R. Baumgartner, Sean M. Theriault, Derek A. Epp,
+Rebecca Eissler, Shruti Khandekar and Daniel Little (2025).
+[Policy Agendas Project, State of the Union Speeches](https://www.comparativeagendas.net/datasets_codebooks).
 
-- It records what goes through Quail. An agent that opens the CSV some other way
-  leaves no trace.
-- Looking up a finding's numbers does not check its meaning. A right number about
-  the wrong group will pass.
-- “Shown to the agent” means that `read()` returned the row. It does not mean the
-  agent took it in.
-- It finds words, not ideas. A rule misses whatever its words miss.
-- Someone who can edit the journal could forge it. `verify` catches a changed
-  result, not a determined forger.
+</details>
 
-Apache-2.0
+[Best Poster, US-RSE ’26 · Introducing Quail](https://doi.org/10.5281/zenodo.23465689)
+· [Cite Quail](CITATION.cff) · [Apache-2.0](LICENSE)

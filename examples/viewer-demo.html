@@ -3,250 +3,495 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- journal.js is a program. This policy lets it run but gives it nowhere to send anything. -->
+<!-- Only the live viewer loads a sibling journal.js. Use it with a trusted journal. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Quail</title>
 <style>
-:root{color-scheme:light dark;--u:.5rem;--text:.9375rem;--small:.8125rem;
-  --bg:#fff;--fg:#1c2024;--soft:#646a70;--line:#dfe2e5;--link:#0b68a8;--match:#fdf0b0;--check:#8a5700}
-@media (prefers-color-scheme:dark){:root{--bg:#121314;--fg:#e8e9ea;--soft:#9ba1a6;--line:#34383c;--link:#79b8e8;--match:#574a17;--check:#e3ad4f}}
-*{box-sizing:border-box;margin:0;padding:0;font:inherit}
-html{overflow-anchor:none;scroll-padding-top:4rem}
+:root{
+  color-scheme:light dark;
+  --page:#f5f5f7;--bg:#fff;--detail:#f3f4f8;--fg:#18191d;--soft:#595d68;--line:#dfe1e8;
+  --link:#075fc3;--tint:#e8f2ff;--value:#096956;--check:#8c4700;--match:#ffe487;
+  --track:#e9e9ee;--selected:#fff;--shadow:0 1px 4px #1a214007,0 0 0 1px #1a214007;
+  --small:.91rem;--pad:clamp(1rem,2.2vw,1.5rem);--radius:1.25rem;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --page:#101012;--bg:#1c1c20;--detail:#2a2a2e;--fg:#f7f7fb;--soft:#b4b7c1;--line:#3a3a41;
+    --link:#7abbff;--tint:#142f50;--value:#69dcc6;--check:#ffbd75;--match:#715400;
+    --track:#242428;--selected:#3c3d44;--shadow:none;
+  }
+}
+*{box-sizing:border-box;font:inherit;margin:0;padding:0}
 [hidden]{display:none!important}
-body{max-width:46rem;margin:0 auto;padding:2.5rem 0;background:var(--bg);color:var(--fg);font:400 var(--text)/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
-h1,h2,h3,h4,b,strong{font-weight:600}
-h4,.soft,.more,.check,b,figcaption,small,thead,.step summary{font-size:var(--small)}
-.soft,.same,figcaption,small,thead,.no,.result{color:var(--soft)}
-.check{color:var(--check);font-weight:400}
-mark{background:var(--match);color:inherit}
-ol,ul{list-style:none}
-a,button{color:var(--link);text-decoration:none;background:none;border:0;cursor:pointer}
-a:hover,button:hover{text-decoration:underline}
-summary{cursor:pointer;width:fit-content}
-:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+html{scroll-padding-block-start:4.4em}
+body{
+  margin:auto;padding:0 4vw 4rem;max-width:calc(50rem + 8vw);color:var(--fg);background:var(--page);
+  font:1.0625rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  letter-spacing:-.01em;overflow-wrap:anywhere;
+}
+h2,h3,h4,b,strong{font-weight:640}
+h1{font-weight:700;font-size:clamp(1.95rem,3.3vw,2.5rem);line-height:1.12;letter-spacing:-.042em;text-wrap:balance;margin:clamp(1.3rem,3.1vw,2.4rem) 0 .55rem}
+h2{font-size:1.4rem;line-height:1.2;letter-spacing:-.03em;margin:0 0 .68rem .15rem}
+h3{font-size:1.15rem;line-height:1.34;letter-spacing:-.018em;text-wrap:pretty}
+h4,small,.soft,.check,.no,figcaption,thead,nav,.claim{font-size:var(--small)}
+small,.soft,.no,figcaption,thead{color:var(--soft)}
+.check{color:var(--check)}
+mark{background:var(--match);color:var(--fg);border-radius:.15em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+a,button,summary{color:var(--link);cursor:pointer;font-weight:530}
+a,button{text-underline-offset:.18em;background:none;border:0}
+button:hover,summary:hover{text-decoration:underline;text-underline-offset:.18em}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
 .vh:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* Three distances: cells, blocks inside a cell, lines inside a block. */
-:root{--cells:calc(var(--u)*3.5);--blocks:calc(var(--u)*1.75);--lines:calc(var(--u)*.5)}
-h1{font-size:1.65rem;letter-spacing:-.035em;line-height:1.25;margin-bottom:.4rem}
-h2{font-size:1.1rem;letter-spacing:-.02em;margin-bottom:.45rem}
-nav{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:1.5rem;background:var(--bg);border-bottom:1px solid var(--line);margin-top:.55rem;font-size:.875rem}
-nav a,nav button{padding:.72rem 0;font-weight:500}
-nav a{color:inherit}
-nav a:hover,nav a:focus-visible{color:var(--link)}
-#findings a{white-space:nowrap;font-size:var(--small);font-weight:500}
-#findings li{text-wrap:pretty}
-#findings a,.entry a,.check a{text-decoration:underline;text-underline-offset:3px}
-.step details>summary,.more{color:var(--link);min-height:1.55rem}
-.entry ul:not(.all,.any) li{display:grid;grid-template-columns:minmax(6rem,25%) 1fr;gap:0 .5rem}
-@media(max-width:36rem){.entry ul:not(.all,.any) li{display:block}}
-#pause{margin-left:auto}
-section,main{margin-top:1.65rem}
-#findings{list-style:disc;padding-left:1.2rem}
-#findings li{padding-left:.25rem}
-#findings li+li{margin-top:.55rem}
-.step>*+*,details[open]>*+*{margin-top:var(--blocks)}
-li+li,.step>.soft+ul{margin-top:var(--lines)}
-.step+.step{margin-top:1rem}
-.entry{border-bottom:1px solid var(--line);padding:.5rem 0}
-.entry summary{display:grid;grid-template-columns:1fr auto;gap:.5rem;width:100%}
-.entry summary small{color:var(--soft)}
+#viewer{container-type:inline-size}
+nav{
+  position:sticky;top:0;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .85rem;padding:.75rem 0;
+  background:var(--page);background:color-mix(in srgb,var(--page) 92%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+nav a{color:var(--soft);text-decoration:none}
+nav div a:hover{color:var(--link)}
+nav>a{margin-right:auto;display:flex;align-items:center;gap:.52rem;font-size:1.2rem;font-weight:700;color:var(--fg);letter-spacing:-.03em}
+nav svg{width:1.75rem;height:1.75rem;padding:.32rem;border-radius:26%;color:#fff;background:#0869dd}
+nav button{min-height:2.5rem}
+nav div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--track);border-radius:.78rem;padding:.2rem}
+nav div a{text-align:center;padding:.38rem .8rem;border-radius:.6rem;color:var(--soft);font-weight:600}
+nav:has(#pause:not([hidden])) div{display:flex}
+nav a[aria-current]{background:var(--selected);box-shadow:0 1px 4px #13163a24;color:var(--link)}
+header p{color:var(--soft);font-size:.975rem;display:flex;align-items:center;gap:.45rem;font-variant-numeric:tabular-nums}
+header svg{width:1rem;height:1rem;flex:none}
+section{margin-top:1.95rem}
+#findings,#entries,#fallback ol,.step{background:var(--bg);border-radius:var(--radius);padding:0 var(--pad);list-style:none;box-shadow:var(--shadow)}
+#fallback>p{color:var(--soft);margin-top:1.5rem}
+#findings li,#fallback li{font-size:1.1rem;line-height:1.52;padding:1.08rem 0;text-wrap:pretty}
+#findings li+li,#fallback li+li,.entry+.entry{border-top:1px solid var(--line)}
+#findings details{margin:.35rem 0 -.55rem}
+#findings figure,#fallback figure{background:var(--detail);padding:.9rem 1rem 1rem;border-radius:.9rem;margin:.85rem 0 .2rem}
+#findings details figure{margin:.35rem 0 .85rem;scroll-margin-bottom:1rem}
+#findings figcaption{display:flex;align-items:baseline;flex-wrap:wrap;gap:.1rem .85rem;padding-top:.5rem}
+.ref{white-space:nowrap;text-decoration:none;font-size:.86rem;letter-spacing:0;font-weight:620;vertical-align:.07em;padding:.22rem .4rem;border-radius:.42rem;background:var(--tint)}
+.claim a.ref{background:var(--bg)}
+a.ref:hover,.claim span.ref{background:var(--link);color:var(--bg)}
+#findings li:target{position:relative}
+#findings li:target::before{content:"";position:absolute;inset:.9rem auto .9rem calc(var(--pad) * -.55);width:.2rem;border-radius:.2rem;background:var(--link)}
+.step:target:not(:focus-visible){box-shadow:0 0 0 2px var(--link)}
+summary:focus-visible,figure:focus-visible,#findings li:focus-visible{border-radius:.65rem}
 .entry[open]{padding-bottom:1rem}
-.entry[open]>*+*{margin-top:.5rem;margin-left:1rem}
-.entry li strong{display:inline-block;min-width:6rem}
-:target:is(.step,.entry){border-color:var(--link)}
-#findings li:target::marker{color:var(--link)}
-@media(prefers-reduced-motion:no-preference){.new{animation:arrive .6s ease-out}@keyframes arrive{from{background:color-mix(in srgb,var(--link) 10%,var(--bg))}}}
-.step>.head+*{margin-top:var(--u)}
-.step>.check+.check{margin-top:0}
-.step{position:relative;padding:1rem 1.25rem;border:1px solid var(--line);border-radius:8px;scroll-margin-top:var(--cells)}
-.no{font-size:var(--small);font-weight:400;margin-right:.55rem;white-space:nowrap;font-variant-numeric:tabular-nums}
-.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1rem;justify-content:space-between}
-.head h3{flex:1 1 auto}
-.result{font-size:var(--small)}
-.result,.number,.bars small,td{font-variant-numeric:tabular-nums}
-.line{display:grid;grid-template-columns:minmax(0,1fr) 5rem 10.5rem;gap:0 calc(var(--u)*2.5)}
-.number,.bars small,td,th{text-align:right}
-.bars small{line-height:1.85}
-.number{white-space:nowrap}
-.bars{display:grid;grid-template-columns:fit-content(14rem) 1fr auto auto;gap:var(--lines) calc(var(--u)*2.5)}
-.bars li{display:grid;grid-template-columns:subgrid;grid-column:1/-1;margin:0}
-.bars .why{grid-column:1/-1;margin-bottom:var(--u)}
-.bars li:last-child .why{margin:0}
-.track,.bar{height:.375rem;margin-top:.6em}
-.track{background:var(--line)}
-.bar{height:.25rem;margin-top:.67em}
-.track i,.bar i{display:block;height:100%;min-width:1px;background:var(--soft)}
-.all,.any{margin-top:var(--lines);padding-left:1rem}
-table{border-collapse:collapse;width:100%}
-th{font-weight:400}
-th:first-child{text-align:left}
-summary{position:relative;list-style:none;color:var(--link);padding-left:1rem}
+.entry[open]>*+*{margin:.32rem 0 .6rem}
+.entry summary small{margin-left:auto;text-align:right;font-weight:400;font-variant-numeric:tabular-nums}
+.entry summary{font-size:1.06rem;padding:.92rem 0;color:var(--fg)}
+.entry ul{list-style:none}
+.entry ul li{display:grid;grid-template-columns:minmax(8rem,25%) 1fr;gap:.65rem}
+summary,.more{min-height:2.75rem;font-size:.96rem;line-height:1.4;font-weight:600}
+summary{list-style:none;display:flex;align-items:center;gap:.75rem;padding:.45rem 0}
 summary::-webkit-details-marker{display:none}
-summary::before{content:"";position:absolute;left:.1rem;top:.56em;width:.38rem;height:.38rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
-[open]>summary::before{transform:rotate(45deg);top:.43em}
-summary:hover{text-decoration:underline}
-.table{overflow-x:auto}
-td,th{padding-left:.65rem;white-space:nowrap}
-td:first-child,th:first-child{padding:0}
-#jump{position:fixed;bottom:var(--cells);left:50%;transform:translateX(-50%);padding:var(--u) calc(var(--u)*2);background:var(--bg);border:1px solid var(--line);border-radius:8px}
-@media (max-width:54rem){
-  body{padding:calc(var(--u)*3) calc(var(--u)*2)}
-  nav{gap:clamp(.55rem,3vw,1rem);font-size:var(--small)}
-  .step{padding:calc(var(--u)*1.5) calc(var(--u)*2)}
-  .entry li strong{display:block}
-  .entry li+li{margin-top:.55rem}
-  .line{grid-template-columns:minmax(0,1fr) 10.5rem}
-  .line>:first-child{grid-column:1/-1}
-  .bars{grid-template-columns:fit-content(8rem) 1fr auto auto;column-gap:var(--u)}
+summary::after{content:"";flex:none;margin:0 .2rem 0 auto;border:solid var(--soft);border-width:2px 2px 0 0;width:.42rem;height:.42rem;transform:rotate(45deg)}
+.entry summary::after{margin-left:0}
+details[open]>summary::after{transform:rotate(135deg)}
+#cells{list-style:none}
+.step{padding-block:1.35rem .8rem;font-variant-numeric:tabular-nums}
+.step+.step{margin-top:1rem}
+@supports(overflow-anchor:auto){.step:nth-child(n+41){content-visibility:auto;contain-intrinsic-size:auto 16rem;overflow-clip-margin:.4rem}}
+.step>:not(.claim)+*,.step:target>.claim+*,.step details[open]>*+*{margin-top:.8rem}
+.step>.head+*{margin-top:.5rem}
+.claim{line-height:1.7;padding:.8rem 1rem;background:var(--tint);border-radius:.9rem}
+.claim a:not(.ref){white-space:nowrap}
+:not(:target)>.claim{display:none}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.25rem .8rem}
+.no{display:inline-block;background:var(--detail);border-radius:.4rem;padding:.18rem .45rem;margin-right:.5rem;font-size:.86rem;font-weight:600;letter-spacing:0;line-height:1.45;vertical-align:.08rem;white-space:nowrap}
+.result,td strong{font-weight:675;color:var(--value)}
+.result small{font-weight:520}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem}
+.number{text-align:right}
+.test{font-size:1rem}
+.test ol,.entry ol{padding-left:1.5rem}
+.test li+li,.entry li+li{margin-top:.35rem}
+.test li::marker,.entry li::marker{font-size:var(--small);color:var(--soft)}
+.table{overflow-x:auto;overscroll-behavior-inline:contain}
+table{border-collapse:collapse;width:100%;font-size:.98rem;line-height:1.4}
+td,th{text-align:right;padding:.52rem 0 .52rem .85rem;vertical-align:baseline}
+th:first-child{position:sticky;left:0;background:var(--bg);text-align:left;padding-left:0;min-width:min(8rem,26vw);max-width:min(18rem,36vw)}
+th:not(:first-child),td{overflow-wrap:normal}
+.categories tr>:nth-child(2){text-align:left;overflow-wrap:anywhere}
+tbody tr:hover>*{background:var(--tint)}
+thead th{vertical-align:bottom;font-weight:590;border-bottom:1px solid color-mix(in srgb,var(--soft) 40%,var(--line))}
+tbody tr{border-top:1px solid var(--line)}
+td small{display:inline-block;font-size:.92em;min-width:7ch}
+.more+.table{margin-top:.3rem}
+.more small{font-weight:400}
+.step blockquote,.step figcaption{border-left:3px solid var(--line);padding-left:.95rem}
+figure:target:not(:focus-visible)>:not(.claim){border-color:var(--link)}
+.origin,.meaning{display:none}
+figure:target:not(:has(.claim)) .origin{display:inline}
+figure:target .meaning{display:block}
+figure>.claim{margin-bottom:.9rem}
+blockquote{font-size:1.055rem;line-height:1.48;white-space:pre-wrap}
+figcaption{padding-top:.3rem;text-wrap:pretty}
+figcaption a{white-space:nowrap;line-height:1.7}
+figcaption strong{color:var(--fg)}
+code{display:block;padding:.8rem 1rem;background:var(--detail);border-radius:.7rem;font:.875rem/1.6 ui-monospace,monospace;white-space:pre-wrap}
+@media(max-width:36rem){
+  :root{--small:.875rem;--pad:min(1rem,4vw);--radius:min(1.18rem,6vw)}
+  h2{font-size:1.28rem}
+  h3{font-size:1.065rem}
+  header p{font-size:.9rem}
+  .entry summary{font-size:1rem}
+  .ref{font-size:.83rem}
+  .head{column-gap:.5rem}
+  .no{margin-right:.4rem}
+  .entry ul li{display:block}
+  .entry ul strong{display:block}
+  #findings figcaption{column-gap:.57rem}
+  #findings li{font-size:1.055rem;line-height:1.5}
+  #findings figure{margin-inline:-.28rem;padding:.78rem}
+  blockquote{font-size:1.025rem}
+  .line{display:block}
+  .number{display:block;text-align:left}
+  table{font-size:.89rem}
+  td,th{padding:.43rem 0 .43rem .46rem}
+  table td small{display:block;min-width:0}
+}
+@container(max-width:35rem){
+  nav{font-size:.84rem;gap:.4rem}
+  nav div a{padding:.38rem .46rem}
+  nav:has(#pause:not([hidden])){gap:.44rem;font-size:.82rem}
+  nav:has(#pause:not([hidden]))>a{display:none}
+  nav:has(#pause:not([hidden])) div{display:contents}
+  nav:has(#pause:not([hidden])) div a{padding-inline:0;background:none;box-shadow:none}
+  nav:has(#pause:not([hidden])) div a:not([aria-current]){font-weight:480}
+  #pause{margin-left:auto}
+}
+@container(max-width:22rem){
+  nav>a{font-size:0;gap:0}
+  nav:has(#jump:not([hidden])) #find span{display:none}
+}
+@container(max-width:18rem){
+  nav{position:static;font-size:.8rem}
+  nav>a{display:none}
+  nav div{display:contents}
+  nav div a{padding-inline:.16rem;overflow-wrap:normal}
+  th:first-child{min-width:5ch}
+  td,th{padding-left:.35rem}
+}
+@media(max-width:19.5rem),(max-height:25rem){nav{position:static}html{scroll-padding-block-start:.5em}}
+@media(forced-colors:active){mark,a.ref,nav a[aria-current]{text-decoration:underline}}
+@media print{
+  @page{margin:14mm}
+  nav,#jump,.claim,details:not(.entry):not([open]),.more[aria-expanded=true]{display:none}
+  html{font-size:10.5pt;color-scheme:light;--shadow:none}
+  body{max-width:none;padding:0;background:white}
+  #findings,#entries,#fallback ol,.step{padding:0}
+  #findings li,#fallback li{font-size:1rem;padding:.45rem 0}
+  .step+.step{margin:0;border-top:1px solid var(--line);border-radius:0}
+  h1{margin-top:0}
+  h3{font-size:11.5pt}
+  .step:nth-child(n){content-visibility:visible;padding:.8rem 0}
+  .step .head,h2,h4,summary{break-after:avoid}
+  .entry,.step,.test,figure,tr{break-inside:avoid}
+  .step:has(details[open]){break-inside:auto}
+  .entry summary{padding-block:.45rem}
+  code{break-before:avoid}
+  summary::after{display:none}
+  mark{text-decoration:underline}
+  th:first-child{position:static}
+  table{font-size:10pt}
+  .more{font-size:0;min-height:0}
+  .more small{font-size:10pt}
 }
 </style>
 </head>
 <body>
+<div id="fallback">
+<h1>How did Obama make the case for child care?</h1><ol><li>In his 2015 State of the Union address, Barack Obama called child care a national economic priority. [#5] [#6]<figure><blockquote dir="auto">So it&#x27;s time we stop treating childcare as a side issue, or as a women&#x27;s issue, and treat it like the <mark>national economic priority</mark> that it is for all of us.</blockquote><figcaption>Row 22124</figcaption></figure></li><li>He called women’s work during World War II a national security priority. In the next sentence, he described having both parents in the workforce as an economic necessity for many families in 2015. [#5]<figure><blockquote dir="auto">During World War II, when men like my grandfather went off to war, <mark>having women like my grandmother in the workforce was a national security priority</mark> -- so this country provided universal childcare.</blockquote><figcaption>Row 22121</figcaption></figure><figure><blockquote dir="auto">In today&#x27;s economy, when having both parents in the workforce is <mark>an economic necessity for many families</mark>, we need affordable, high-quality childcare more than ever.</blockquote><figcaption>Row 22122</figcaption></figure></li><li>Searching for “childcare” found 15 statements. Including “child care” and “child-care” raised the count to 56. [#2] [#3] Only 2 also used “priority” or “priorities”. Both were from 2015. [#4]</li></ol><script type="application/json" id="snapshot">[{"v":2,"n":1,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"open","result":{"rows":26067,"columns":["id","text","year","speaker","oral","majortopic"],"repeated_ids":7},"spec":{"file":"sotu.csv","hash":"sha256:63350bf65fe019f039f0242c53127775069ddc0df036f972b3fe7e1507544925","title":"How did Obama make the case for child care?"},"page":{"say":"Open sotu.csv","code":"d = quail.open('sotu.csv', title='How did Obama make the case for child care?')"}},{"v":2,"n":2,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"rule","result":{"n":15,"of":26067,"rows":"f348c13239ba12d1"},"spec":{"name":"childcare","rule":["has",["col","text"],"childcare"]},"page":{"say":"Save the rule \u201cchildcare\u201d","code":"d.childcare = d.text.has('childcare')","where":{"say":"text has the word \u201cchildcare\u201d","n":15},"found":[["childcare",15]],"passages":[{"id":"22124","text":["So it's time we stop treating ","childcare"," as a side issue, or as a women's issue, and treat it like the national economic priority that it is for all of us."]},{"id":"24335","text":["And, today, up to 10 million homes in America and more than 400,000 schools and ","childcare"," centers have pipes with lead in them, including in drinking water, a clear and present danger to our children's health."]},{"id":"24472","text":["And that will help more than 65 million children and help cut ","childcare"," [child]* poverty in half."]}],"near":[]}},{"v":2,"n":3,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"rule","result":{"n":56,"of":26067,"rows":"01bca6acefea0ca0","was":15,"added":41,"removed":0},"spec":{"name":"childcare","rule":["has",["col","text"],"childcare","child care","child-care"]},"page":{"say":"Change the rule \u201cchildcare\u201d","code":"d.childcare = d.text.has('childcare', 'child care', 'child-care')","where":{"say":"text has at least one of: the word \u201cchildcare\u201d; the phrase \u201cchild care\u201d; the word \u201cchild-care\u201d","n":56},"found":[["child care",42],["childcare",15],["child-care",1]],"passages":[{"id":"16345","text":["We still have a lot more to do, all of us, to make welfare reform a success -- providing ","child care",", helping families move closer to available jobs, challenging more companies to join our welfare-to-work partnership, increasing child support collections from deadbeat parents who have a duty to support their own children."],"moved":"in"},{"id":"24993","text":["My plan will cut the cost in half for most families and help parents, including millions of women, who left the work force during the pandemic because they couldn't afford ","child care",", to be able to get back to work."],"moved":"in"}],"near":[]}},{"v":2,"n":4,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"count","result":{"n":2,"of":56,"share_of":"group","groups":[[[1983],0,1],[[1984],0,1],[[1989],0,4],[[1990],0,2],[[1991],0,1],[[1993],0,1],[[1994],0,1],[[1995],0,1],[[1996],0,1],[[1997],0,1],[[1998],0,11],[[1999],0,2],[[2000],0,6],[[2008],0,1],[[2010],0,1],[[2015],2,8],[[2017],0,1],[[2020],0,2],[[2021],0,4],[[2022],0,3],[[2023],0,2],[[2024],0,1]],"rows":"f9e5505ae5ef5054"},"spec":{"scope":["col","childcare"],"where":["has",["col","text"],"priority","priorities"],"by":[["col","year"]]},"page":{"say":"Count rows by year","code":"d[d.childcare][d.text.has('priority', 'priorities')].count(by=[d.year])","scope":{"say":"matches the rule \u201cchildcare\u201d","n":56,"means":{"say":"text has at least one of: the word \u201cchildcare\u201d; the phrase \u201cchild care\u201d; the word \u201cchild-care\u201d","n":56}},"where":{"say":"text has at least one of: the word \u201cpriority\u201d; the word \u201cpriorities\u201d","n":2},"found":[["priority",2]],"passages":[{"id":"22121","text":["During World War II, when men like my grandfather went off to war, having women like my grandmother in the workforce was a national security ","priority"," -- so this country provided universal ","childcare","."]},{"id":"22124","text":["So it's time we stop treating ","childcare"," as a side issue, or as a women's issue, and treat it like the national economic ","priority"," that it is for all of us."]}],"near":[],"by":["year"]}},{"v":2,"n":5,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"read","result":{"n":2,"of":56,"asked":2,"ids":["22120","22121","22122","22123","22124","22125"],"left":0,"again":0},"spec":{"scope":["col","childcare"],"where":["has",["col","text"],"priority","priorities"],"rows":[20879,20880,20881,20882,20883,20884],"chosen":true,"show":["year","speaker"],"full":false,"top":null,"around":1,"limit":5,"asked":[20883,20880]},"page":{"say":"Read all matching rows, with up to 1 row on each side","code":"d[d.childcare][d.text.has('priority', 'priorities')].read(5, 'year', 'speaker', around=1)","scope":{"say":"matches the rule \u201cchildcare\u201d","n":56,"means":{"say":"text has at least one of: the word \u201cchildcare\u201d; the phrase \u201cchild care\u201d; the word \u201cchild-care\u201d","n":56}},"where":{"say":"text has at least one of: the word \u201cpriority\u201d; the word \u201cpriorities\u201d","n":2},"found":[["priority",2]],"passages":[{"id":"22120","text":["Here's one example."],"show":[2015,"Barack Obama"]},{"id":"22121","text":["During World War II, when men like my grandfather went off to war, having women like my grandmother in the workforce was a national security ","priority"," -- so this country provided universal ","childcare","."],"show":[2015,"Barack Obama"]},{"id":"22122","text":["In today's economy, when having both parents in the workforce is an economic necessity for many families, we need affordable, high-quality ","childcare"," more than ever."],"show":[2015,"Barack Obama"]},{"id":"22123","text":["It's not a nice-to-have -- it's a must-have."],"show":[2015,"Barack Obama"]},{"id":"22124","text":["So it's time we stop treating ","childcare"," as a side issue, or as a women's issue, and treat it like the national economic ","priority"," that it is for all of us."],"show":[2015,"Barack Obama"]},{"id":"22125","text":["And that's why my plan will make quality ","childcare"," more available and more affordable for every middle-class and low-income family with young children in America -- by creating more slots and a new tax cut of up to $3,000 per child, per year."],"show":[2015,"Barack Obama"]}]}},{"v":2,"n":6,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"label","result":{"n":2,"rows":"aa88453947442a89","values":[[["Wartime work"],1,2],[["Child care"],1,2]],"quoted":2,"changed":0,"unseen":[],"total":2,"undefined":[]},"spec":{"name":"priority","labels":{"22121":["Wartime work","having women like my grandmother in the workforce was a national security priority"],"22124":["Child care","national economic priority"]},"means":{"Wartime work":"Women\u2019s employment during World War II.","Child care":"Access to child care for working families in 2015."}},"page":{"say":"Label 2 rows for \u201cpriority\u201d","code":"d.label('priority', \u2026)","passages":[{"id":"22121","text":["During World War II, when men like my grandfather went off to war, ","having women like my grandmother in the workforce was a national security priority"," -- so this country provided universal childcare."],"label":"Wartime work","quote":true},{"id":"22124","text":["So it's time we stop treating childcare as a side issue, or as a women's issue, and treat it like the ","national economic priority"," that it is for all of us."],"label":"Child care","quote":true}]}},{"v":2,"n":7,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"finding","result":{"loose":[],"sources":{"22124":[5,6]}},"spec":{"text":"In his 2015 State of the Union address, Barack Obama called child care a national economic priority. [#5] [#6]","quotes":{"22124":"national economic priority"},"cites":[5,6]},"page":{"say":"Finding","code":"d.finding('In his 2015 State of the Union address, Barack Obama called child care a national economic priority. [#5] [#6]', quotes={'22124': 'national economic priority'})","passages":[{"id":"22124","text":["So it's time we stop treating childcare as a side issue, or as a women's issue, and treat it like the ","national economic priority"," that it is for all of us."]}]}},{"v":2,"n":8,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"finding","result":{"loose":[],"sources":{"22121":[5],"22122":[5]}},"spec":{"text":"He called women\u2019s work during World War II a national security priority. In the next sentence, he described having both parents in the workforce as an economic necessity for many families in 2015. [#5]","quotes":{"22121":"having women like my grandmother in the workforce was a national security priority","22122":"an economic necessity for many families"},"cites":[5]},"page":{"say":"Finding","code":"d.finding('He called women\u2019s work during World War II a national security priority. In the next sentence, he described having both parents in the workforce as an economic necessity for many families in 2015. [#5]', quotes={'22121': 'having women like my grandmother in the workforce was a national security priority', '22122': 'an economic necessity for many families'})","passages":[{"id":"22121","text":["During World War II, when men like my grandfather went off to war, ","having women like my grandmother in the workforce was a national security priority"," -- so this country provided universal childcare."]},{"id":"22122","text":["In today's economy, when having both parents in the workforce is ","an economic necessity for many families",", we need affordable, high-quality childcare more than ever."]}]}},{"v":2,"n":9,"at":"2026-12-27T17:36:35+00:00","by":"agent","do":"finding","result":{"loose":[]},"spec":{"text":"Searching for \u201cchildcare\u201d found 15 statements. Including \u201cchild care\u201d and \u201cchild-care\u201d raised the count to 56. [#2] [#3] Only 2 also used \u201cpriority\u201d or \u201cpriorities\u201d. Both were from 2015. [#4]","quotes":{},"cites":[2,3,4]},"page":{"say":"Finding","code":"d.finding('Searching for \u201cchildcare\u201d found 15 statements. Including \u201cchild care\u201d and \u201cchild-care\u201d raised the count to 56. [#2] [#3] Only 2 also used \u201cpriority\u201d or \u201cpriorities\u201d. Both were from 2015. [#4]')"}}]</script>
+<p>Open this file in a browser with JavaScript enabled to follow citations, review the steps and see all warnings.</p>
+</div>
+<div id="viewer" hidden>
 <a class="vh" href="#steps">Skip to the steps</a>
-<header id="study"><h1 id="title">Waiting for the study</h1>
-<p class="soft" id="state">Saved steps will appear here automatically.</p></header>
-<nav aria-label="Study"><a href="#found" id="find" hidden>Findings</a><a href="#book" hidden>Codebook</a><a href="#steps">Steps</a><button id="pause" aria-label="Pause automatic updates">Pause</button></nav>
-<section id="found" hidden><h2>Findings</h2><ul id="findings"></ul></section>
-<section id="book" hidden><h2>Codebook</h2><div id="entries"></div></section>
-<main id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></main>
-<button id="jump" hidden></button>
+<nav aria-label="Study">
+  <a href="#study" aria-label="Quail, back to title"><svg width="19" height="22" viewBox="0 0 21 24" aria-hidden="true"><path fill="currentColor" d="M3 0h10l7 7v14a3 3 0 0 1-3 3h-1c3-6-4-8-4-12a3 3 0 0 0-2-3Q8 4 6 6C5 7 6 8 7 7Q9 6 9.3 9A3 3 0 0 0 7 11Q10 10.8 8 13.6T7 24H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3m10 1v4a2 2 0 0 0 2 2h4z"/></svg>Quail</a>
+  <div>
+    <a href="#found" id="find" hidden>Findings</a>
+    <a href="#book" hidden>Codebook</a>
+    <a href="#steps">Steps</a>
+  </div>
+  <button id="jump" hidden></button>
+  <button id="pause" aria-label="Pause automatic updates">Pause</button>
+</nav>
+<header id="study" tabindex="-1">
+  <h1 id="title">Waiting for the study</h1>
+  <p>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M10 9v12"/>
+    </svg>
+    <span id="state">Saved steps will appear here automatically.</span>
+  </p>
+</header>
+<main>
+<section id="found" tabindex="-1" hidden><h2>Findings</h2><ol id="findings" role="list"></ol></section>
+<section id="book" tabindex="-1" hidden><h2>Codebook</h2><div id="entries"></div></section>
+<section id="steps" tabindex="-1"><h2>Steps</h2><ol id="cells" role="list" aria-label="Steps, oldest first"></ol></section>
+</main>
 <p class="vh" role="status" id="live"></p>
-<noscript>This page needs JavaScript to read journal.js, which is plain text and can also be opened directly.</noscript>
+</div>
 <script>
 "use strict";
-const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
-const N = x => typeof x === "number" ? format.format(x) : String(x), pct = (n, of) => of ? (100 * n / of).toFixed(1) + "%" : "–";
-const count = (n, word) => `${N(n)} ${word}${n === 1 ? "" : "s"}`, name = v => v === null ? "(blank)" : String(v);
+const $ = id => document.getElementById(id), format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 12});
+const N = x => typeof x === "number" ? format.format(x) : String(x);
+const count = (n, word) => N(n) + " " + word + (n === 1 ? "" : "s");
+const name = v => v === null ? "(blank)" : v === true ? "True" : v === false ? "False" : String(v);
+function pct(n, of) {
+  if (!of) return "–";
+  const p = 100 * n / of;
+  if (0 < p && p < .1) return "<0.1%";
+  if (99.9 < p && p < 100) return ">99.9%";
+  return (Math.round(p * 10) / 10).toFixed(1) + "%";
+}
 let batch = [], steps = [], run = null, book = new Map(), unread = 0, misses = 0, paused = false, busy = false, timer;
-window.quail = s => { batch.push(s); };           // called once per line of journal.js
+const opened = () => steps[0], total = () => opened()?.result.rows ?? 0;
+window.quail = s => { batch.push(s); };
 
 function el(tag, props, ...kids) {                // strings become text, never markup
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) k in node ? node[k] = v : node.setAttribute(k, v);
-  node.append(...kids.flat(6).filter(k => k != null && k !== false)); return node;
+  node.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
+  return node;
 }
 const p = (...kids) => el("p", {}, ...kids), soft = (...kids) => el("p", {className: "soft"}, ...kids);
+const small = (...kids) => el("small", {}, ...kids), bold = t => el("strong", {}, t);
 const link = (n, text) => el("a", {href: "#step-" + n}, text || "step " + n);
-
 const check = (...kids) => el("p", {className: "check"}, ...kids);
-function mark(kind, share) {
-  const fill = el("i"); fill.style.width = 100 * share + "%";
-  return el("span", {className: kind, ariaHidden: "true"}, share > 0 && fill);
-}
-const track = (n, from) => mark("track", from ? n / from : 0);
-const line = (text, drawn, number, note) => el("div", {className: "line"}, el("span", {}, text), drawn, el("span", {className: "number"}, number, " ", el("small", {}, note)));
+const byline = s => s.by !== "agent" && soft("By " + s.by);
 
-// A condition, drawn beside the instruction it came from. In a chain of "all", each test starts from what the last one left.
-const HEADS = {"all of these are true": "Match all", "at least one of these is true": "Match any", "at least one of these is not true": "Exclude rows matching all", "none of these is true": "Match none", "this is not true": "Exclude"};
-// Join the original descriptions only when the separators are unambiguous.
-function concise(text, expr) {
-  if (expr?.[0] !== "has" || expr[1][0] !== "col" || expr.length > 5 || expr.some(x => typeof x === "string" && x.includes(";"))) return text;
-  const prefix = expr[1][1] + " has at least one of: ";
-  return text.startsWith(prefix) ? expr[1][1] + " contains " + text.slice(prefix.length).replaceAll("; ", " or ") : text;
-}
-const ruleAt = (key, n) => steps.slice(0, n).findLast(s => s.do === "rule" && s.spec.name === key)?.spec.rule;
-function test(c, e, base, from = base, counted = true, lead) {
-  const not = e?.[0] === "not", inner = not ? e[1] : e, chain = ["and", "or"].includes(inner?.[0]);
-  const text = c.parts ? el("b", {}, HEADS[c.say] || c.say) : concise(c.say, e);
+const HEADS = {
+  "all of these are true": "Match all", "at least one of these is true": "Match any",
+  "at least one of these is not true": "Exclude rows matching all",
+  "none of these is true": "Match none", "this is not true": "Exclude"
+};
+function condition(c, base, from, lead) {
+  const text = el("span", {}, lead && [bold(lead), " "], c.parts ? bold(HEADS[c.say] || c.say) : c.say);
+  const number = from != null && el("span", {className: "number"}, N(c.left ?? c.n), " ", small("of " + N(from)));
+  // Each 'and' test starts from what the last test left. Nested totals refer to the original base only.
+  const measured = base != null && (from == null || from === base);
   let at = base;
-  // Tests inside a group are counted against the whole start, so they are drawn only when the group itself starts there.
-  const n = c.left ?? c.n, kids = c.parts?.map((q, i) => { const li = el("li", {}, test(q, chain ? inner[i + 1] : inner, base, at, counted && from === base)); at = q.left ?? base; return li; });
-  return [counted ? line([lead && [el("b", {}, lead), " "], text], track(n, from), N(n), "of " + N(from)) : el("p", {}, lead && [el("b", {}, lead), " "], text),
-    kids && el("ul", {className: inner?.[0] === "or" ? "any" : "all", role: "list"}, kids)];
+  const kids = c.parts?.map(q => {
+    const item = el("li", {}, measured ? condition(q, base, at) : condition(q));
+    at = q.left ?? base;
+    return item;
+  });
+  return [el("p", {className: "line"}, text, number), kids && el("ol", {}, kids)];
 }
-function condition(c, e, base, counted = true) {  // the total, and the count of a single test, are already in the headline
-  const [own, kids] = [test(c, e, base, base, counted && !!c.parts)].flat(); return kids ? [el("p", {}, el("b", {}, HEADS[c.say] || c.say)), kids] : own;
-}
-const tests = s => s.page.pick.map(([v, why], i) => [name(v), concise(why, s.spec.rule[2 * i + 2])]);
-function details(c, e, base, n) {                 // what blanks did, and what a saved rule stands for
-  const inner = e?.[0] === "not" ? e[1] : e, key = c.means && inner[1], kids = ["and", "or"].includes(inner?.[0]) ? inner.slice(1) : [inner];
-  return [c.blank && soft(`${c.say} (${c.blank})`), key && [el("h4", {}, "Definition of “" + key + "”"), el("div", {}, condition(c.means, ruleAt(key, n), base))], ...(c.parts || []).map((q, i) => details(q, kids[i], base, n))].flat(4);
-}
-function passage(q, ...notes) {                   // every second piece of the text is a match
-  return el("figure", {}, el("blockquote", {}, q.text.map((t, i) => i % 2 ? el("mark", {}, t) : t)), el("figcaption", {}, `${q.id}${q.about ? " · " + q.about : ""}`), ...notes);
-}
-
-// Lists: at most 8 rows, the largest ones, in their own order. The rest are one press away.
-function short(list, size, draw, box) {
-  const largest = [...list].sort((a, b) => size(b) - size(a)).slice(0, list.length === 9 ? 9 : 8), some = list.filter(g => largest.includes(g) && size(g) > 0), rest = list.length - some.length;
-  box.append(...some.map(g => draw(g, some)));
-  const label = `Show ${rest} more${list.some(g => size(g) > 0 && !some.includes(g)) ? "" : " with zero matches"}`;
-  const more = el("button", {className: "more", ariaExpanded: "false"}, label);
-  more.onclick = () => {
-    const expand = more.ariaExpanded !== "true", shown = expand ? list : some;
-    box.replaceChildren(...shown.map(g => draw(g, shown)));
-    more.ariaExpanded = String(expand); more.textContent = expand ? "Show fewer" : label;
-  };
-  return [box, rest > 0 && more];
-}
-function bars(list, draw, size = g => g[1]) {    // draw gives a name, a count, its total, a grey note and, for a rule, its test
-  const share = g => { const [, n, of] = draw(g); return of ? n / of : 0; };
-  return short(list, size, (g, shown) => { const [text, n, of, small, why] = draw(g);
-    return el("li", {}, el("span", {}, text), mark("bar", share(g) / (Math.max(...shown.map(share)) || 1)), el("span", {className: "number"}, pct(n, of)), el("small", {}, small), why && el("p", {className: "soft why"}, why));
-  }, el("ul", {className: "bars", role: "list"}));
-}
-function groups(s, whole) {
-  const by = s.spec.by || [], range = (k, e) => e?.[0] === "step" && Number.isInteger(k) && Number.isInteger(e[2]) && e[2] > 1 ? `${k} to ${k + e[2] - 1}` : name(k);
-  return [whole && soft("Share of " + whole), bars(s.result.groups, ([k, n, of]) => [k.map((v, i) => range(v, by[i])).join(", "), n, of, whole ? `${N(n)} of ${N(of)}` : N(n)])];
+function details(c, e, base, n) {
+  const inner = e?.[0] === "not" ? e[1] : e, key = c.means && inner[1];
+  const kids = ["and", "or"].includes(inner?.[0]) ? inner.slice(1) : [inner];
+  const rule = key && steps.findLast(s => s.n <= n && s.do === "rule" && s.spec.name === key);
+  return [
+    c.blank && soft(c.say + " (" + c.blank + ")"),
+    key && [el("h4", {}, "Definition of “" + key + "”", rule && [" in ", link(rule.n)]),
+            el("div", {className: "test"}, condition(c.means, base))],
+    c.parts?.map((q, i) => details(q, kids[i], base, n))
+  ];
 }
 
-const cited = s => s.spec.text.split(/\[?#(\d+)\]?/).map((t, i) => i % 2 ? link(Number(t), "Step " + Number(t)) : t);
-const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
-const change = r => "was" in r ? ` (was ${N(r.was)})` : "", of = r => r.n === r.of ? count(r.n, "row") : `${N(r.n)} of ${N(r.of)}`;
-const result = {                                  // the few words to the right of the headline
-  open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"), read: r => `${N(r.asked)} of ${N(r.n)}`, terms: r => count(r.n, "row"),
-  agree: r => `${pct(r.same, r.n)} the same`, rule: r => of(r) + change(r), values: r => count(r.n, "row"),
+// The switch sits before the table so opening hundreds of rows leaves it in place.
+function table(s, headings, list, draw) {
+  if (!list.length) return;
+  const head = el("tr", {}, headings.map(h => el("th", {scope: "col"}, h))), body = el("tbody");
+  const row = g => el("tr", {}, draw(g).map((v, i) => i ? el("td", {}, v) : el("th", {scope: "row"}, v)));
+  const grid = el("table", {"aria-labelledby": "title-" + s.n}, el("thead", {}, head), body);
+  const box = el("div", {className: s.page.pick ? "table categories" : "table"}, grid);
+  if (list.length <= 10) { body.append(...list.map(row)); return box; }
+  const hits = s.do === "count" && list.filter(g => g[1] > 0);
+  const shown = (hits?.length ? hits : list).slice(0, 8);
+  const more = el("button", {className: "more"});
+  function display(all) {
+    body.replaceChildren(...(all ? list : shown).map(row));
+    more.ariaExpanded = String(all);
+    const note = small(N(shown.length) + " of " + N(list.length) + " rows shown");
+    more.replaceChildren(all ? "Show fewer rows" : note, all ? "" : " · Show all");
+  }
+  more.onclick = () => display(more.ariaExpanded !== "true");
+  display(false);
+  return [more, box];
+}
+function range(k, e) {
+  if (e[0] !== "step" || !Number.isInteger(k) || e[2] <= 1) return name(k);
+  return e[1][0] === "col" && e[1][1] === "year" ? k + "–" + (k + e[2] - 1) : k + " to under " + (k + e[2]);
+}
+function groups(s, r) {
+  const by = s.spec.by, first = r.share_of === "first", rates = first || r.share_of === "group";
+  const fields = s.page.by;
+  const title = fields.join(", ");
+  const columns = [title.charAt(0).toUpperCase() + title.slice(1), "Of " + N(r.n) + (s.spec.where ? " matches" : " rows")];
+  if (rates) columns.push(first ? "Within " + fields[0] : "Match rate");
+  return table(s, columns, r.groups, ([key, n, of]) => {
+    const cells = [key.map((v, i) => range(v, by[i])).join(", "), [bold(N(n)), r.n > 0 && [" ", small("(" + pct(n, r.n) + ")")]]];
+    if (rates) cells.push([N(n) + " of " + N(of), " ", small("(" + pct(n, of) + ")")]);
+    return cells;
+  });
+}
+function rule(s, r) {
+  if (s.page.pick) {
+    // Early journals omit the distribution for more than 20 populated categories.
+    const counts = new Map(r.groups.map(([[k], n]) => [name(k), n]));
+    const measured = !r.distinct || counts.size, columns = ["Category", "Condition"];
+    if (measured) columns.push("Rows");
+    return [soft("First match wins. " + N(r.of - r.n) + " left blank."),
+      table(s, columns, s.page.pick, ([v, why]) => measured ? [v, why, N(counts.get(name(v)) ?? 0)] : [v, why])];
+  }
+  if ("was" in r) return p(count(r.added, "row") + " added, " + N(r.removed) + " removed compared with the rule from ", link(s.previous), ".");
+  if (r.groups) return table(s, ["Value", "Rows"], r.groups, ([[k], n]) => [name(k), N(n)]);
+}
+
+const of = r => r.n === r.of ? count(r.n, "row") : [N(r.n), " ", small("of " + N(r.of))];
+const result = {
+  open: r => count(r.rows, "row"), count: of, describe: r => count(r.n, "row"),
+  read: (r, s) => [
+    s.spec.chosen && r.asked < r.n ? [N(r.asked), " ", small("of " + N(r.n))] : count(r.asked, "row"),
+    r.ids.length > r.asked && small(" + " + N(r.ids.length - r.asked) + " for context")
+  ],
+  terms: r => count(r.n, "row"),
+  agree: r => r.n ? [pct(r.same, r.n), " ", small(N(r.same) + " of " + N(r.n) + " agree")] : "No paired rows",
+  rule: r => [of(r), "was" in r && small(" (was " + N(r.was) + ")")], values: r => count(r.n, "row"),
 };
 const answer = {
-  open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file."),
-  count: (s, r) => r.groups && groups(s, {first: `each ${s.page.by[0]}’s matching rows`, group: s.spec.by.length === 1 && s.spec.by[0][0] === "col" ? `each ${s.page.by[0]}’s rows` : "each group’s rows"}[r.share_of]),
-  rule: (s, r) => s.page.pick ? [bars(tests(s).map(([v, why]) => [v, r.groups.find(([k]) => name(k[0]) === v)?.[1] ?? 0, why]), ([v, n, why]) => [v, n, r.of, N(n), why], () => 1), soft(`First match wins. ${N(r.of - r.n)} left blank.`)]
-    : r.groups?.length > 0 && groups(s),
-  read: (s, r) => [s.spec.around > 0 && !s.spec.asked && soft(`${N(r.asked)} drawn, the others are their neighbours`), reading(s).slice(0, first(s))],
-  terms: (s, r) => bars(r.words, ([w, a, b]) => [w, a, r.n, "rest " + pct(b, r.rest)]),
-  describe: (s, r) => { const [body, more] = short(r.groups, g => g[1], ([k, n, ...v]) => el("tr", {}, el("th", {scope: "row"}, k.map(name).join(", ") || "all"), [...v, n].map(x => el("td", {}, N(x)))), el("tbody"));
-    return [el("div", {className: "table"}, el("table", {}, el("thead", {}, el("tr", {}, [(s.page.by || []).join(", "), "mean", "median", "min", "max", "rows"].map(h => el("th", {scope: "col"}, h)))), body)), more]; },
-  agree: (s, r) => [r.kappa !== null && p(`Kappa ${r.kappa}`, el("span", {className: "soft"}, "  0 is chance, 1 is perfect")), r.unpaired > 0 && check(`${count(r.unpaired, "row")} left out, with only one answer`),
-    bars(r.cells.map(([a, b, n]) => [[a, b], n]), ([[a, b], n]) => [a === b ? `both ${a}` : `first ${a}, second ${b}`, n, r.n, N(n)])],
-  label: (s, r) => [p(r.values.slice(0, 8).map(([k, n]) => `${k[0]} (${N(n)})`).join(", "), r.values.length > 8 && `, ${r.values.length - 8} more`), r.changed > 0 && soft(`${N(r.changed)} replaced an earlier label`),
-    r.unseen.length > 0 && check(`${count(r.unseen.length, "row")} never shown to the agent: ${r.unseen.slice(0, 5).join(", ")}${r.unseen.length > 5 ? " …" : ""}`)],
+  open: (s, r) => r.repeated_ids > 0 && soft(count(r.repeated_ids, "repeated ID") + " in the source file. Suffixes such as ~2 distinguish them."),
+  count: (s, r) => r.groups && groups(s, r), rule,
+  read: (s, r) => [
+    s.spec.chosen && r.left > 0 && soft(count(r.left, "matching row") + " not yet returned" + (s.spec.full ? " in full." : ".")),
+    r.clipped?.length > 0 && soft(count(r.clipped.length, "row") + " shown only in part."),
+    s.page.passages.slice(0, first(s)).map((q, i) => passage(s, q, i))
+  ],
+  terms: (s, r) => {
+    if (!r.n || !r.rest) return soft("No comparison. " + count(r.n, "selected row") + ", " + count(r.rest, "other row") + ".");
+    if (r.n < 3) return soft("Too few rows to compare. A word must appear in at least three selected rows.");
+    if (!r.words.length) return soft("No words met the cutoff.");
+    return table(s, ["Word", "In " + N(r.n) + " selected rows", "In " + N(r.rest) + " other rows"], r.words,
+      ([w, a, b]) => [w, [N(a), " ", small(pct(a, r.n))], [N(b), " ", small(pct(b, r.rest))]]);
+  },
+  describe: (s, r) => {
+    const missing = r.n - r.groups.reduce((sum, g) => sum + g[1], 0);
+    const headers = [s.page.by?.join(", ") || "Group", "Mean", "Median", "Min", "Max", "Rows"];
+    return [missing > 0 && soft(count(missing, "blank or nonnumeric value") + " omitted."),
+      table(s, headers, r.groups, ([k, n, ...v]) =>
+        [k.map((key, i) => range(key, s.spec.by[i])).join(", ") || "All", ...v.map(N), N(n)])];
+  },
+  agree: (s, r) => {
+    const k = r.kappa === null ? null : Number(r.kappa.toPrecision(4));
+    return [
+      k !== null && p("Cohen’s kappa ", k === 1 && r.same < r.n ? ">0.999" : k),
+      k === null && r.n > 0 && soft("Every pair has the same answer. Cohen’s kappa is undefined."),
+      r.unpaired > 0 && check(count(r.unpaired, "row") + " omitted with only one rating."),
+      r.neither > 0 && soft(count(r.neither, "row") + " omitted with neither rating."),
+      table(s, ["Answers", "Rows", "Share"], r.cells, ([a, b, n]) =>
+        [a === b ? "Both " + name(a) : "First " + name(a) + ", second " + name(b), N(n), pct(n, r.n)])
+    ];
+  },
+  label: (s, r) => [
+    p(r.values.slice(0, 8).map(([[k], n]) => name(k) + " (" + N(n) + ")").join(", "),
+      r.values.length > 8 && ", " + N(r.values.length - 8) + " more"),
+    r.changed > 0 && soft(N(r.changed) + " replaced an earlier label."),
+    r.undefined.length > 0 && check("No definition supplied for " + r.undefined.join(", ") + "."),
+    r.unseen.length > 0 && check(count(r.unseen.length, "row") + " never shown to the agent. IDs " +
+      r.unseen.slice(0, 5).join(", ") + (r.unseen.length > 5 ? " …" : "."))
+  ],
   values: () => soft("Quail stops tracking these values after export."),
 };
 const first = s => s.spec.around ? 2 * s.spec.around + 1 : s.page.passages?.length === 4 ? 4 : 3;
-const reading = s => s.page.passages.map((q, i) => {
+function passage(s, q, i) {
   const about = q.show?.length ? q.show.map((v, j) => s.spec.show[j] + " " + name(v)).join(" · ") : q.about;
-  const node = passage({...q, about});
-  if (s.spec.asked && !s.spec.asked.includes(s.spec.rows[i])) node.className = "same";
-  return node;
-});
+  const label = "label" in q ? (q.label === null ? "Label removed" : name(q.label)) :
+    s.spec.around && s.spec.asked ? (s.spec.asked.includes(s.spec.rows[i]) ? "Selected" : "Context") : "";
+  const quote = q.quote && q.text.length < 2 && " “" + s.spec.labels[q.id][1] + "”";
+  const links = s.result.sources?.[q.id].map(n => reference(s, n, q.id, true));
+  const target = (s.do === "read" || s.do === "label") && {id: "step-" + s.n + "-row-" + (i + 1), tabIndex: -1};
+  const origin = target && el("span", {className: "origin"}, "Step " + s.n + " · ");
+  const meaning = s.do === "read" && q.text.length > 1 ? "The highlight shows what the search matched." : q.meaning;
+  return el("figure", target,
+    el("blockquote", {dir: "auto"}, q.text.map((t, j) => j % 2 ? el("mark", {}, t) : t)),
+    el("figcaption", {}, origin, label && [bold(label), " · "], "Row " + q.id, about && " · " + about, quote, links,
+      meaning && el("span", {className: "meaning"}, meaning)));
+}
 function proof(s) {
-  const {found, near, passages = [], where, scope} = s.page, r = s.result;
-  const out = [scope && details(scope, s.spec.scope, total(), s.n), where && details(where, s.spec.where || s.spec.rule, scope?.n ?? total(), s.n)].flat().filter(Boolean);
-  if ("was" in r) out.push(soft(`${count(r.added, "row")} added, ${N(r.removed)} removed.`));
-  if (found?.length) out.push(p(el("span", {className: "soft"}, "Matched words · "), found.map(([w, n]) => `${w} (${N(n)})`).join(", ") + (found.length === 12 ? " …" : "")));
-  if (s.do === "label") {
-    out.push(...passages.map(q => passage(q, p(q.label === null ? "Label removed" : String(q.label), q.quote && q.text.length < 2 && ` “${s.spec.labels[q.id][1]}”`))));
-    if (r.n > passages.length) out.push(soft(`${N(r.n - passages.length)} more are not on this page`));
-  } else for (const [way, title] of [[, ""], ["in", "Brought in"], ["out", "Left out"]]) {
-    const list = s.do === "read" ? way ? [] : reading(s).slice(first(s)) : passages.filter(q => q.moved === way).map(q => passage(q));
-    if (list.length) out.push(title && el("h4", {}, title), ...list);
+  const {found, near, passages = [], where, scope, code} = s.page, r = s.result;
+  const out = [scope && details(scope, s.spec.scope, total(), s.n),
+    where && details(where, s.spec.where || s.spec.rule, scope?.n ?? total(), s.n)];
+  if (found?.length) out.push(p(small("Occurrences in matching rows · "),
+    found.map(([w, n]) => w + " (" + N(n) + ")").join(", ") + (found.length === 12 ? " …" : "")));
+  const start = s.do === "read" ? first(s) : 0;
+  for (let i = start; i < passages.length; i++) {
+    const q = passages[i];
+    if (q.moved && passages[i - 1]?.moved !== q.moved) {
+      const added = q.moved === "in", rows = added ? r.added : r.removed;
+      const shown = passages.filter(p => p.moved === q.moved).length;
+      out.push(el("h4", {}, added ? "Added" : "Removed", shown < rows && small(" · " + shown + " of " + N(rows) + " shown")));
+    }
+    out.push(passage(s, q, i));
   }
-  if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {}, soft(`${N(m.n)} fail only test ${m.fails + 1}: ${where.parts[m.fails].say}`), passage(m.passage))));
-  const rest = passages.length - (s.do === "read" ? first(s) : 0);
-  const inside = [rest > 0 && count(rest, {read: "more row", label: "labelled row"}[s.do] || "example"), near?.length > 0 && (near.length === 1 ? "1 near miss" : `${near.length} near misses`)].filter(Boolean);
-  return out.length > 0 && el("details", {}, el("summary", {}, inside.join(" and ") || ("was" in r ? "Changes to matches" : found?.length ? "Matched words" : "How rows were selected")), ...out);
+  if (s.other?.length) out.push(el("h4", {}, "Other rows in this step"),
+    table(s, ["Row", "Label"], s.other, ([id, v]) => [id, v === null ? "Label removed" : name(v)]));
+  if (near?.length) out.push(el("h4", {}, "Near misses"), ...near.map(m => el("div", {},
+    soft(count(m.n, "row") + " failed only test " + (m.fails + 1) + ". " + where.parts[m.fails].say), passage(s, m.passage))));
+  if (s.do === "open") out.push(soft("Passages are excerpts from this version of the source file."),
+    soft("Columns · " + r.columns.join(", ")), soft("Source fingerprint · " + s.spec.hash));
+  if (r.minimum) out.push(
+    soft("Each word counts once per row. Longer rows give it more chances to appear."),
+    soft("Quail ranks words of three or more characters found in at least " + N(r.minimum) +
+      " selected rows. It uses a pooled two-proportion z-score above 2 as a guide for further reading."));
+  if (code) out.push(el("code", {}, code));
+  const rest = s.do === "label" ? r.n : passages.length - start;
+  const noun = {read: "more row", label: "labelled row"}[s.do] || "example";
+  const what = [rest > 0 && count(rest, noun), near?.length > 0 && count(near.length, "excluded example")].filter(Boolean);
+  const title = passages.some(q => q.moved) ? "See what changed" : what.length ? "Evidence · " + what.join(" and ") :
+    s.do === "open" ? "Source details" : "How this was done";
+  return el("details", {}, el("summary", {}, title), out);
 }
-const opened = () => steps.find(s => s.do === "open"), total = () => opened()?.result.rows ?? 0;
 function render(s) {
-  const {scope, where, say} = s.page, plain = s.do === "rule" && !where && say.split(": ");
-  const title = plain ? plain[0] : say.replace(/, outside this record$/, "")
-    .replace(/^Show the agent /, "Read ").replace(/^Read \d[\d,]* rows? it asked for by id/, "Read by ID")
-    .replace(/^Count rows by year, in steps of 10$/, "Count rows by decade");
+  const {scope, where, say, value} = s.page, base = scope?.n ?? total();
   return el("li", {className: "step", tabIndex: -1, id: "step-" + s.n},
-    el("div", {className: "head"}, el("h3", {}, el("span", {className:"no"}, "Step ", s.n), " ", title), result[s.do] && el("span", {className: "result"}, result[s.do](s.result))),
-    (scope || where) && el("div", {className: "test"}, scope && test(scope, s.spec.scope, total(), total(), true, scope.parts ? "Scope ·" : "Start where"),
-      where && condition(where, s.spec.where || s.spec.rule, scope?.n ?? total())), plain && !s.page.pick && p(plain.slice(1).join(": ")), [answer[s.do]?.(s, s.result)].flat(4), s.stale = el("p", {hidden: true}), proof(s), s.by !== "agent" && soft("By " + s.by));
+    el("div", {className: "head"},
+      el("h3", {id: "title-" + s.n}, el("span", {className: "no"}, "Step ", s.n), " ", say),
+      result[s.do] && el("span", {className: "result"}, result[s.do](s.result, s))),
+    (scope || where) && el("div", {className: "test"},
+      scope && condition(scope, total(), total(), "Scope ·"),
+      where && condition(where, base, s.do === "read" ? base : null)),
+    s.page.warnings?.map(w => check(w)),
+    value && p(value), answer[s.do]?.(s, s.result),
+    s.stale = el("p", {hidden: true}), proof(s), byline(s));
 }
+
+// Keep the sentence with its evidence, including links to any other steps it cites.
+function destination(hash) {
+  const target = $(hash.slice(1)), details = target?.closest("details");
+  if (details) details.open = true;
+  return target;
+}
+function reference(s, n, row, caption = false) {
+  const a = link(n, "Step " + n);
+  if (!caption) a.className = "ref";
+  if (row != null && s.result.sources[row].includes(n)) {
+    const step = steps[n - 1], i = step.page.passages?.findIndex(p => p.id === row);
+    if (i >= 0) {
+      a.hash += "-row-" + (i + 1);
+      if (caption) a.textContent = (step.do === "label" ? "Labelled" : "Shown") + " in step " + n;
+      a.ariaLabel = a.textContent + ", row " + row;
+    }
+  }
+  a.onclick = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const target = destination(a.hash);
+    if (!target?.closest(".step")) return;
+    $("claim")?.remove();
+    target.prepend(el("p", {className: "claim", id: "claim"}, cited(s, n, row), "\u2002", link(s.n, "Back to finding")));
+  };
+  return a;
+}
+function cited(s, here, row) {
+  const parts = s.spec.text.split(s.v === 2 ? /\[#(\d+)\]/ : /\[?#(\d+)\]?/);
+  return parts.map((t, i) => {
+    if (!(i % 2)) return i < parts.length - 1 ? t.replace(/ $/, "\u00a0") : t;
+    const n = Number(t);
+    return n === here ? el("span", {className: "ref", "aria-current": "step"}, "Step " + n) : reference(s, n, row);
+  });
+}
+const loose = s => s.result.loose.length > 0 && check("Quail could not match " + s.result.loose.join(", ") + " to the figures in ", s.spec.cites.map((n, i) => [i > 0 && ", ", link(n)]), ".");
 
 function names(x, found = new Set()) {            // the saved rules and labels an instruction uses
   if (Array.isArray(x)) { if (x[0] === "col") found.add(x[1]); x.forEach(v => names(v, found)); }
@@ -255,49 +500,110 @@ function names(x, found = new Set()) {            // the saved rules and labels 
 function since(n, seen = new Set()) {             // which of them changed after step n
   const s = steps[n - 1]; if (!s) return [];
   const visit = key => { if (book.has(key) && !seen.has(key)) { seen.add(key); names(book.get(key).last.spec.rule).forEach(visit); } };
-  names(Object.values(s.spec).filter(Array.isArray)).forEach(visit); if (s.do === "rule") visit(s.spec.name);
+  names(Object.values(s.spec).filter(Array.isArray)).forEach(visit);
+  s.spec.show?.forEach(visit);
+  if (s.spec.name) visit(s.spec.name);
   return [...seen].filter(key => book.get(key).moved > n);
 }
 function stale(s) {                               // a finding is as old as the steps it cites
-  const keys = s.do === "finding" ? [...new Set(s.spec.cites.flatMap(n => since(n)))] : since(s.n).filter(key => key !== s.spec.name);
-  return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "", `The definition of “${k}” changed in `, link(book.get(k).moved), "."]));
+  const keys = s.do === "finding"
+    ? [...new Set(s.spec.cites.flatMap(n => since(n)))].filter(k => !s.spec.cites.includes(book.get(k).moved))
+    : since(s.n).filter(key => key !== s.spec.name);
+  return keys.length > 0 && check(keys.map((k, i) => [i ? " " : "",
+    book.get(k).last.do === "rule" ? "The definition of " : "Labels for ", `“${k}” changed in `, link(book.get(k).moved), "."]));
 }
 function entry(key, b) {
   const s = b.last, r = s.result, rule = s.do === "rule";
-  const head = el("summary", {}, el("strong", {}, key), el("small", {}, rule ? count(r.n, "row") + " matched" : count(b.labels.size, "row") + " labelled"));
+  const size = rule ? count(r.n, "row") + " when saved" : N(b.labels.size) + " of " + count(total(), "row") + " labelled";
+  const head = el("summary", {}, bold(key), small(size));
   const source = soft(rule ? "Rule saved in " : "Labels last assigned in ", link(s.n));
-  if (rule) return [head, s.page.where ? condition(s.page.where, s.spec.rule, 0, false) : s.page.pick ?
-    [soft("Use the first matching category."), el("ul", {}, tests(s).map(([v, why]) => el("li", {}, el("strong", {}, v), " ", why)))] :
-    p(s.page.say.slice(s.page.say.indexOf(": ") + 2)), source, stale(s)];
-  const values = new Map(), labels = [...b.labels.values()], unseen = b.unseen.filter(id => b.labels.has(id));
-  for (const [v] of labels) values.set(String(v), (values.get(String(v)) || 0) + 1);
-  return [head, el("ul", {}, [...values].map(([v, n]) => el("li", {}, el("strong", {}, v + " (" + N(n) + ")"), " ", b.means[v] || el("span", {className:"check"}, "No definition supplied")))),
-    source, unseen.length > 0 && check(`The agent labelled ${count(unseen.length, "row")} without first reading them in Quail.`)];
+  if (rule) {
+    const {where, pick, value, say} = s.page;
+    const definition = where ? condition(where) : pick ?
+      [soft("Use the first matching category."), el("ul", {}, pick.map(([v, why]) => el("li", {}, bold(v), " ", why)))] :
+      p(value || say);
+    return [head, definition, source, stale(s)];
+  }
+  const values = new Map();
+  for (const v of b.labels.values()) values.set(name(v), (values.get(name(v)) || 0) + 1);
+  const list = [...values].map(([v, n]) => el("li", {}, bold(v + " (" + N(n) + ")"), " ",
+    b.means[v] || el("span", {className: "check"}, "No definition supplied")));
+  return [head, el("ul", {}, list), source,
+    b.unseen.size > 0 && check(count(b.unseen.size, "row") + " labelled without a prior read in Quail.")];
 }
 function note(s) {
   if (s.do !== "rule" && s.do !== "label") return;
-  const key = s.spec.name, b = book.get(key) || {moved: 0, means: {}, labels: new Map(), unseen: [], node: $("entries").appendChild(el("details", {className: "entry"}))};
-  for (const [id, v] of Object.entries(s.spec.labels || {})) { b.unseen = b.unseen.filter(u => u !== id); v[0] === null ? b.labels.delete(id) : b.labels.set(id, v); }
-  if (s.do === "label") b.unseen.push(...s.result.unseen);
-  const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
-  if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) : redefined || s.result.changed > 0)) b.moved = s.n;
-  Object.assign(b.means, means); b.last = s; book.set(key, b);
-}
-function summary(fresh) {                         // findings and codebook; only what changed is replaced
-  const edited = fresh.some(s => s.do === "rule" || s.do === "label"), put = (node, kids) => node.replaceChildren(...kids.flat(6).filter(Boolean));
-  for (const s of steps) if (s.do === "finding" && (edited || fresh.includes(s)))
-    put($("step-" + s.n) || $("findings").appendChild(el("li", {id: "step-" + s.n})), [cited(s), loose(s), stale(s)]);
-  if (edited) for (const s of steps) { if (s.stale) { const old = s.stale; old.replaceWith(s.stale = stale(s) || el("p", {hidden: true})); } }
-  if (edited) for (const [key, b] of book) {
-    const focused = b.node.contains(document.activeElement);
-    put(b.node, entry(key, b));
-    if (focused) b.node.firstChild.focus({preventScroll:true});
+  const key = s.spec.name, b = book.get(key) || {
+    moved: 0, means: Object.create(null), labels: new Map(), unseen: new Set(),
+    node: $("entries").appendChild(el("details", {className: "entry"}))
+  };
+  if (s.do === "label") {
+    // Only the first 60 labels carry surrounding text. Keep every quotation addressable.
+    const rows = s.page.passages, shown = new Set(rows.map(q => q.id));
+    s.other = [];
+    for (const [id, [label, quote]] of Object.entries(s.spec.labels)) {
+      b.unseen.delete(id);
+      if (label === null) b.labels.delete(id); else b.labels.set(id, label);
+      if (shown.has(id)) continue;
+      if (quote) rows.push({id, label, text: ["", quote, ""], about: "Quoted words only"});
+      else s.other.push([id, label]);
+    }
+    s.result.unseen.forEach(id => b.unseen.add(id));
   }
-  $("find").textContent = "Findings (" + $("findings").childElementCount + ")";
-  for (const id of ["found", "book"]) $(id).hidden = document.querySelector(`nav a[href="#${id}"]`).hidden = id === "found" ? !$("findings").children.length : !book.size;
+  const means = s.spec.means || {}, redefined = Object.keys(means).some(v => b.means[v] && b.means[v] !== means[v]);
+  if (b.last && (s.do === "rule" ? JSON.stringify(s.spec.rule) !== JSON.stringify(b.last.spec.rule) :
+      redefined || s.result.changed > 0 || s.result.total !== b.last.result.total)) b.moved = s.n;
+  s.previous = b.last?.n;
+  Object.assign(b.means, means); b.last = s; book.set(key, b);
+  // Capture each definition when the label was assigned, before a later edit changes it.
+  for (const q of s.page.passages || []) if (q.label != null) q.meaning = b.means[name(q.label)];
+}
+function sources(s) {
+  const rows = s.page.passages;
+  if (!rows?.length) return;
+  const figures = rows.map((q, i) => passage(s, q, i));
+  if (rows.length === 1) return figures;
+  const show = el("details", {}, el("summary", {}, "Read " + count(rows.length, "source passage")), figures);
+  show.ontoggle = () => {
+    if (show.open && show.contains(document.activeElement)) figures[0].scrollIntoView({block: "nearest"});
+  };
+  return show;
+}
+function summary(fresh) {
+  const edited = fresh.some(s => s.do === "rule" || s.do === "label");
+  for (const s of fresh) if (s.do === "finding") {
+    $("findings").append(el("li", {id: "step-" + s.n, tabIndex: -1}, cited(s), loose(s),
+      s.stale = el("p", {hidden: true}), sources(s), byline(s)));
+  }
+  // Replace warnings independently so a focused citation survives a change of rule.
+  for (const s of edited ? steps : fresh) {
+    const warning = stale(s);
+    if (warning || !s.stale.hidden) s.stale.replaceWith(s.stale = warning || el("p", {hidden: true}));
+  }
+  if (edited) for (const [key, b] of book) {
+    if (b.last.n <= steps.length - fresh.length && !since(b.last.n).length) continue;
+    const focused = b.node.contains(document.activeElement);
+    b.node.replaceChildren(...entry(key, b).flat(Infinity).filter(Boolean));
+    if (focused) b.node.firstChild.focus({preventScroll: true});
+  }
+  if (!snapshot) $("find").replaceChildren("Findings", el("span", {}, " (" + $("findings").childElementCount + ")"));
+  for (const id of ["found", "book"]) {
+    const empty = id === "found" ? !$("findings").children.length : !book.size;
+    $(id).hidden = document.querySelector('nav a[href="#' + id + '"]').hidden = empty;
+  }
 }
 
 const end = () => document.documentElement.scrollHeight - innerHeight - scrollY < 40;
+function reading() {
+  // Keep a selected passage still, even if a warning or a new finding appears above it.
+  const selection = getSelection();
+  const node = selection.isCollapsed ? document.activeElement : selection.anchorNode?.parentElement;
+  const item = node?.closest("figure,.step,.entry,#findings li");
+  const box = item?.getBoundingClientRect();
+  if (box && box.bottom > 64 && box.top < innerHeight) return item;
+  return document.elementFromPoint(innerWidth / 2, Math.min(80, innerHeight / 2))?.closest(".step,.entry,#findings li");
+}
+let remainder = 0;
 function take(all) {
   if (all[0].at !== run || all.length < steps.length) {
     for (const id of ["cells", "findings", "entries"]) $(id).replaceChildren();
@@ -305,36 +611,91 @@ function take(all) {
   }
   const fresh = all.slice(steps.length), first = !steps.length;
   if (!fresh.length) return;
-  const follow = !first && scrollY > 0 && end() && !String(getSelection()) && !document.activeElement.closest("summary,button,a");
-  const place = !first && $("steps").getBoundingClientRect().top < 56 && [...$("cells").children].find(c => c.getBoundingClientRect().bottom > 56);
+  const follow = !first && scrollY > 0 && end() && getSelection().isCollapsed && !document.activeElement.closest("summary,button,a");
+  const place = !first && scrollY > 0 && reading();
   const was = place && place.getBoundingClientRect().top;
   for (const s of fresh) { steps.push(s); note(s); }
   const cells = fresh.filter(s => s.do !== "finding");
   $("cells").append(...cells.map(render)); summary(fresh);
   const file = opened()?.spec, last = steps.at(-1);
   document.title = $("title").textContent = file?.title || file?.file || "Quail";
+  status();
+  if (first && location.hash) {
+    const t = destination(location.hash);
+    t?.focus({preventScroll: true});
+    t?.scrollIntoView();
+  }
   if (!first) {
-    for (const s of fresh) $("step-" + s.n)?.classList.add("new");
-    if (place) scrollBy(0, place.getBoundingClientRect().top - was);
+    if (place) {
+      const dy = place.getBoundingClientRect().top - was + remainder;
+      scrollBy(0, Math.round(dy));
+      remainder = dy - Math.round(dy);
+    }
     if (follow && cells.length && !end()) $("step-" + cells[0].n).scrollIntoView();
     else if (!follow) unread += cells.length;
   }
-  $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
+  if (!first) $("live").textContent = last.do === "finding" ? "New finding. " + last.spec.text : `Step ${last.n}. ${last.page.say}`;
 }
-quail({"n":1,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"open","spec":{"file":"sotu.csv","hash":"sha256:63350bf65fe019f039f0242c53127775069ddc0df036f972b3fe7e1507544925","title":"Security in State of the Union addresses"},"result":{"rows":26067,"columns":["id","text","year","speaker","oral","majortopic"],"repeated_ids":7},"page":{"say":"Open sotu.csv","code":"d = quail.open('sotu.csv', title='Security in State of the Union addresses')"}});
-quail({"n":2,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"count","spec":{"scope":null,"where":["has",["col","text"],"terror*","national security"],"by":[]},"result":{"n":331,"of":26067,"rows":"fe00c7dc94502a5e"},"page":{"say":"Count rows","code":"d[d.text.has('terror*', 'national security')].count()","where":{"say":"text has at least one of: a word starting with \u201cterror\u201d; the phrase \u201cnational security\u201d","n":331},"found":[["terrorists",117],["terror",82],["national security",60],["terrorist",51],["terrorism",37],["terrors",1],["terrorized",1],["terrorizes",1],["terrorizing",1]],"passages":[{"id":"18367","text":["America is on the offensive against the ","terrorists"," who started this war."],"about":"year 2004 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19"},{"id":"12332","text":["And we must not be driven from our objectives for peace in Lebanon by state-sponsored ","terrorism","."],"about":"year 1984 \u00b7 speaker Ronald W. Reagan \u00b7 oral yes \u00b7 majortopic 19"},{"id":"18193","text":["Our war against ","terror"," is a contest of will in which perseverance is power."],"about":"year 2003 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19"}],"near":[]}});
-quail({"n":3,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"count","spec":{"scope":["ge",["col","year"],2001],"where":["has",["col","text"],"terror*","national security"],"by":[["col","speaker"]]},"result":{"n":239,"of":9756,"share_of":"group","groups":[[["George W. Bush"],156,2197],[["Barack Obama"],39,3047],[["Donald J. Trump"],23,1441],[["Joseph R. Biden"],10,1027],[["Donald Trump"],8,747],[["Joe Biden"],3,1297]],"rows":"21d135401554f592"},"page":{"say":"Count rows by speaker","code":"d[(d.year >= 2001)][d.text.has('terror*', 'national security')].count(by=[d.speaker])","scope":{"say":"year is at least 2001","n":9756},"where":{"say":"text has at least one of: a word starting with \u201cterror\u201d; the phrase \u201cnational security\u201d","n":239},"found":[["terrorists",105],["terror",61],["terrorist",48],["terrorism",24],["national security",18],["terrorizing",1]],"passages":[{"id":"23383","text":["","Terrorists"," who do things like place bombs in civilian hospitals are evil."],"about":"year 2018 \u00b7 speaker Donald J. Trump \u00b7 oral yes \u00b7 majortopic 16"},{"id":"18968","text":["We also show compassion abroad because regions overwhelmed by poverty, corruption, and despair are sources of ","terrorism",", organized crime, human trafficking, and the drug trade."],"about":"year 2006 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19"},{"id":"24643","text":["Anyone, from a criminal or ","terrorist",", could buy this kit and, within 30 minutes, have a weapon that's lethal."],"about":"year 2021 \u00b7 speaker Joseph R. Biden \u00b7 oral yes \u00b7 majortopic 12"}],"near":[],"by":["speaker"]}});
-quail({"n":4,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"count","spec":{"scope":null,"where":["and",["has",["col","text"],"terror*","national security"],["ge",["col","year"],2001],["not",["eq",["col","speaker"],"George W. Bush"]]],"by":[["col","speaker"]]},"result":{"n":83,"of":26067,"share_of":"group","groups":[[["Barack Obama"],39,3047],[["Donald J. Trump"],23,1441],[["Joseph R. Biden"],10,1027],[["Donald Trump"],8,747],[["Joe Biden"],3,1297],[["Bill (William J. ) Clinton"],0,3196],[["Dwight D. Eisenhower"],0,2599],[["George H.W. Bush"],0,1071],[["George W. Bush"],0,2197],[["Gerald R. Ford"],0,749],[["Harry S. Truman"],0,3219],[["Jimmy (James E.) Carter"],0,578],[["John F. Kennedy"],0,709],[["Lyndon B. Johnson"],0,1459],[["Richard M. Nixon"],0,829],[["Ronald W. Reagan"],0,1902]],"rows":"b5971ef5f0e69988"},"page":{"say":"Count rows by speaker","code":"d[(d.text.has('terror*', 'national security') & (d.year >= 2001) & ~(d.speaker == 'George W. Bush'))].count(by=[d.speaker])","where":{"say":"all of these are true","n":83,"parts":[{"say":"text has at least one of: a word starting with \u201cterror\u201d; the phrase \u201cnational security\u201d","n":331,"left":331},{"say":"year is at least 2001","n":9756,"left":239},{"say":"speaker is not \u201cGeorge W. Bush\u201d","n":23870,"left":83}]},"found":[["terrorists",32],["terrorist",19],["terrorism",16],["national security",16],["terror",6]],"passages":[{"id":"24408","text":["The people who set up before I came here, and that's been a long time ago, to develop breakthroughs that enhance our ","national security",", that's their only job."],"about":"year 2021 \u00b7 speaker Joseph R. Biden \u00b7 oral yes \u00b7 majortopic 16"},{"id":"22631","text":["For more than a year, America has led a coalition of more than 60 countries to cut off ISIL's financing, disrupt their plots, stop the flow of ","terrorist"," fighters, and stamp out their vicious ideology."],"about":"year 2016 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 16"},{"id":"25993","text":["Send me a bipartisan ","national security"," bill."],"about":"year 2024 \u00b7 speaker Joe Biden \u00b7 oral yes"}],"near":[{"fails":0,"n":7476,"passage":{"id":"21548","text":["That's why my administration has worked tirelessly to forge a durable legal and policy framework to guide our counterterrorism efforts."],"about":"year 2013 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 16"}},{"fails":1,"n":92,"passage":{"id":"3308","text":["The statutory function of the ","National Security"," Council is to assist the President in the formulation and coordination of significant domestic, foreign, and military policies required for the security of the Nation."],"about":"year 1953 \u00b7 speaker Dwight D. Eisenhower \u00b7 oral yes \u00b7 majortopic 16"}},{"fails":2,"n":156,"passage":{"id":"17886","text":["Our war on ","terror"," is well begun, but it is only begun."],"about":"year 2002 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19"}}],"by":["speaker"]}});
-quail({"n":5,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"read","spec":{"scope":null,"where":["has",["col","text"],"terror*","national security"],"rows":[16670,20690,3305,16977],"chosen":false,"show":["speaker","year"],"full":false,"top":null,"around":0,"asked":[16670,20690,3305,16977]},"result":{"n":331,"of":26067,"asked":4,"ids":["17886","21931","3308","18193"],"left":327,"again":0},"page":{"say":"Show the agent 4 rows it asked for by id","code":"d[d.text.has('terror*', 'national security')].read(['17886', '21931', '3308', '18193'], 'speaker', 'year')","where":{"say":"text has at least one of: a word starting with \u201cterror\u201d; the phrase \u201cnational security\u201d","n":331},"found":[["terrorists",117],["terror",82],["national security",60],["terrorist",51],["terrorism",37],["terrors",1],["terrorized",1],["terrorizes",1],["terrorizing",1]],"passages":[{"id":"17886","text":["Our war on ","terror"," is well begun, but it is only begun."],"about":"year 2002 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19","show":["George W. Bush",2002]},{"id":"21931","text":["For while our relationship with Afghanistan will change, one thing will not: our resolve that ","terrorists"," do not launch attacks against our country."],"about":"year 2014 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 19","show":["Barack Obama",2014]},{"id":"3308","text":["The statutory function of the ","National Security"," Council is to assist the President in the formulation and coordination of significant domestic, foreign, and military policies required for the security of the Nation."],"about":"year 1953 \u00b7 speaker Dwight D. Eisenhower \u00b7 oral yes \u00b7 majortopic 16","show":["Dwight D. Eisenhower",1953]},{"id":"18193","text":["Our war against ","terror"," is a contest of will in which perseverance is power."],"about":"year 2003 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19","show":["George W. Bush",2003]}]}});
-quail({"n":6,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"label","spec":{"name":"tone","labels":{"17886":["resolve","well begun"],"21931":["resolve","our resolve"],"3308":["neutral","statutory function"],"18193":["resolve","perseverance is power"]},"means":{"resolve":"Expresses determination or confidence.","neutral":"Describes a role or event without taking a position."}},"result":{"n":4,"rows":"5efcc69f9a2c3630","values":[[["resolve"],3,4],[["neutral"],1,4]],"quoted":4,"changed":0,"unseen":[],"total":4,"undefined":[]},"page":{"say":"Label 4 rows for \u201ctone\u201d","code":"d.label('tone', \u2026)","passages":[{"id":"17886","text":["Our war on terror is ","well begun",", but it is only begun."],"about":"year 2002 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19","label":"resolve","quote":true},{"id":"21931","text":["For while our relationship with Afghanistan will change, one thing will not: ","our resolve"," that terrorists do not launch attacks against our country."],"about":"year 2014 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 19","label":"resolve","quote":true},{"id":"3308","text":["The ","statutory function"," of the National Security Council is to assist the President in the formulation and coordination of significant domestic, foreign, and military policies required for the security of the Nation."],"about":"year 1953 \u00b7 speaker Dwight D. Eisenhower \u00b7 oral yes \u00b7 majortopic 16","label":"neutral","quote":true},{"id":"18193","text":["Our war against terror is a contest of will in which ","perseverance is power","."],"about":"year 2003 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19","label":"resolve","quote":true}]}});
-quail({"n":7,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"rule","spec":{"name":"security","rule":["and",["has",["col","text"],"terror*","national security"],["not",["has",["col","text"],"social security"]]]},"result":{"n":330,"of":26067,"rows":"7859a9fb8f0425a7"},"page":{"say":"Save the rule \u201csecurity\u201d","code":"d.security = (d.text.has('terror*', 'national security') & ~d.text.has('social security'))","where":{"say":"all of these are true","n":330,"parts":[{"say":"text has at least one of: a word starting with \u201cterror\u201d; the phrase \u201cnational security\u201d","n":331,"left":331},{"say":"text does not have the phrase \u201csocial security\u201d","n":25885,"left":330}]},"found":[["terrorists",117],["terror",82],["national security",59],["terrorist",51],["terrorism",37],["terrors",1],["terrorized",1],["terrorizes",1],["terrorizing",1]],"passages":[{"id":"21960","text":["We are clear-eyed about Iran's support for ","terrorist"," organizations like Hezbollah, which threaten our allies;"],"about":"year 2014 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 19"},{"id":"19607","text":["In Iraq, the ","terrorists"," and extremists are fighting to deny a proud people their liberty, and fighting to establish safe havens for attacks across the world."],"about":"year 2008 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 19"},{"id":"22443","text":["It promises education for girls in the most remote villages, but also connects ","terrorists"," plotting an ocean away."],"about":"year 2016 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 19"}],"near":[{"fails":0,"n":25555,"passage":{"id":"18186","text":["I ask you tonight to add to our future security with a major research and production effort to guard our people against bioterrorism, called Project BioShield."],"about":"year 2003 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 12"}},{"fails":1,"n":1,"passage":{"id":"20296","text":["Spending related to our ","national security",", Medicare, Medicaid, and Social Security will not be affected."],"about":"year 2010 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 20"}}]}});
-quail({"n":8,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"rule","spec":{"name":"security","rule":["and",["has",["col","text"],"*terror*","national security","homeland"],["not",["has",["col","text"],"social security"]]]},"result":{"n":368,"of":26067,"rows":"e4708caf56321689","was":330,"added":38,"removed":0},"page":{"say":"Change the rule \u201csecurity\u201d","code":"d.security = (d.text.has('*terror*', 'national security', 'homeland') & ~d.text.has('social security'))","where":{"say":"all of these are true","n":368,"parts":[{"say":"text has at least one of: a word containing \u201cterror\u201d; the phrase \u201cnational security\u201d; the word \u201chomeland\u201d","n":369,"left":369},{"say":"text does not have the phrase \u201csocial security\u201d","n":25885,"left":368}]},"found":[["terrorists",117],["terror",82],["national security",59],["terrorist",51],["terrorism",37],["homeland",36],["counterterrorism",5],["bioterrorism",4],["terrors",1],["terrorized",1],["terrorizes",1],["terrorizing",1]],"passages":[{"id":"18186","text":["I ask you tonight to add to our future security with a major research and production effort to guard our people against ","bioterrorism",", called Project BioShield."],"about":"year 2003 \u00b7 speaker George W. Bush \u00b7 oral yes \u00b7 majortopic 12","moved":"in"},{"id":"24588","text":["Look, even as we do, we will maintain an over-the-horizon capacity to suppress future threats to the ","homeland","."],"about":"year 2021 \u00b7 speaker Joseph R. Biden \u00b7 oral yes \u00b7 majortopic 16","moved":"in"}],"near":[{"fails":0,"n":25517,"passage":{"id":"27128","text":["As a first step, Im asking Congress to fund a state-of-the-art Golden Dome Missile Defense Shield to protect our homelandall made in the USA."],"about":"year 2025 \u00b7 speaker Donald Trump \u00b7 oral yes \u00b7 majortopic 16"}},{"fails":1,"n":1,"passage":{"id":"20296","text":["Spending related to our ","national security",", Medicare, Medicaid, and Social Security will not be affected."],"about":"year 2010 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 20"}}]}});
-quail({"n":9,"at":"2026-12-24T19:05:10+00:00","by":"agent","do":"rule","spec":{"name":"topic","rule":["pick","security",["col","security"],"economy",["has",["col","text"],"tax*","econom*","jobs"],"health",["has",["col","text"],"health*","medicare"]]},"result":{"n":3399,"of":26067,"distinct":3,"rows":"e65f87bcc2fc730e","groups":[[["economy"],2496,26067],[["health"],535,26067],[["security"],368,26067]]},"page":{"say":"Save the rule \u201ctopic\u201d: \u201csecurity\u201d if security is true; otherwise \u201ceconomy\u201d if (text has at least one of: a word starting with \u201ctax\u201d; a word starting with \u201ceconom\u201d; the word \u201cjobs\u201d); otherwise \u201chealth\u201d if (text has at least one of: a word starting with \u201chealth\u201d; the word \u201cmedicare\u201d); otherwise blank","code":"d.topic = {'security': d.security, 'economy': d.text.has('tax*', 'econom*', 'jobs'), 'health': d.text.has('health*', 'medicare')}","pick":[["security","security is true"],["economy","text has at least one of: a word starting with \u201ctax\u201d; a word starting with \u201ceconom\u201d; the word \u201cjobs\u201d"],["health","text has at least one of: a word starting with \u201chealth\u201d; the word \u201cmedicare\u201d"]]}});
-quail({"n":10,"at":"2026-12-24T19:05:11+00:00","by":"agent","do":"count","spec":{"scope":null,"where":["col","security"],"by":[["step",["col","year"],10]]},"result":{"n":368,"of":26067,"share_of":"group","groups":[[[1940],10,1990],[[1950],20,3280],[[1960],7,2716],[[1970],7,1988],[[1980],22,2365],[[1990],26,3438],[[2000],181,3035],[[2010],64,3791],[[2020],31,3464]],"rows":"5a7b0bf1b78d6a6a"},"page":{"say":"Count rows by year, in steps of 10","code":"d[d.security].count(by=[d.year.step(10)])","where":{"say":"security is true","n":368,"means":{"say":"all of these are true","n":368,"parts":[{"say":"text has at least one of: a word containing \u201cterror\u201d; the phrase \u201cnational security\u201d; the word \u201chomeland\u201d","n":369,"left":369},{"say":"text does not have the phrase \u201csocial security\u201d","n":25885,"left":368}]}},"found":[["terrorists",117],["terror",82],["national security",59],["terrorist",51],["terrorism",37],["homeland",36],["counterterrorism",5],["bioterrorism",4],["terrors",1],["terrorized",1],["terrorizes",1],["terrorizing",1]],"passages":[{"id":"15332","text":["As the coward's who bombed the World Trade Center found out, this country will hunt down ","terrorists"," and bring them to justice."],"about":"year 1995 \u00b7 speaker Bill (William J. ) Clinton \u00b7 oral yes \u00b7 majortopic 19"},{"id":"21546","text":["And where necessary, through a range of capabilities, we will continue to take direct action against those ","terrorists"," who pose the gravest threat to Americans."],"about":"year 2013 \u00b7 speaker Barack Obama \u00b7 oral yes \u00b7 majortopic 16"},{"id":"24588","text":["Look, even as we do, we will maintain an over-the-horizon capacity to suppress future threats to the ","homeland","."],"about":"year 2021 \u00b7 speaker Joseph R. Biden \u00b7 oral yes \u00b7 majortopic 16"}],"near":[],"by":["year, rounded down to a multiple of 10"]}});
-quail({"n":11,"at":"2026-12-24T19:05:11+00:00","by":"agent","do":"finding","spec":{"text":"Since 2001, George W. Bush accounted for 156 of 239 initial matches. [#3]","cites":[3]},"result":{"loose":[]},"page":{"say":"Finding","code":"d.finding('Since 2001, George W. Bush accounted for 156 of 239 initial matches. [#3]')"}});
-quail({"n":12,"at":"2026-12-24T19:05:11+00:00","by":"agent","do":"finding","spec":{"text":"Across all years, the wider search added 38 matches, including \u201chomeland\u201d and \u201ccounterterrorism\u201d. [#8]","cites":[8]},"result":{"loose":[]},"page":{"say":"Finding","code":"d.finding('Across all years, the wider search added 38 matches, including \u201chomeland\u201d and \u201ccounterterrorism\u201d. [#8]')"}});
-quail({"n":13,"at":"2026-12-24T19:05:11+00:00","by":"agent","do":"finding","spec":{"text":"The broader rule matched 6.0% of statements in the 2000s, the highest share of any decade. [#10]","cites":[10]},"result":{"loose":[]},"page":{"say":"Finding","code":"d.finding('The broader rule matched 6.0% of statements in the 2000s, the highest share of any decade. [#10]')"}});
-take(batch);
-$("state").textContent = opened().spec.file + " · " + count(total(), "row");
-$("pause").hidden = true;
-</script></body></html>
+const nav = document.querySelector("nav"), sections = [...nav.querySelectorAll("a")].slice(1).reverse();
+let current;
+function jumpStatus() {
+  const line = nav.offsetHeight * 1.5;
+  const next = sections.find(a => !a.hidden && $(a.hash.slice(1)).getBoundingClientRect().top < line)
+    || sections.findLast(a => !a.hidden);
+  if (next !== current) {
+    current?.removeAttribute("aria-current");
+    next?.setAttribute("aria-current", "location");
+    current = next;
+  }
+  if (end()) unread = 0;
+  const jump = $("jump");
+  jump.hidden = !unread || $("steps").getBoundingClientRect().top > innerHeight;
+  if (!jump.hidden && jump.textContent !== N(unread) + " new") {
+    jump.textContent = N(unread) + " new";
+    jump.ariaLabel = count(unread, "new step");
+  }
+}
+function status() {
+  jumpStatus();
+  if (!steps.length) { if (misses > 3) $("state").textContent = "Waiting for journal.js in this folder."; return; }
+  const file = opened(), info = [file?.spec.title && file.spec.file, file && count(file.result.rows, "row")];
+  if (snapshot && steps.some(s => s.page.passages?.length)) info.push("Includes source text");
+  // A relative time can wrap onto another line between updates, moving the reader's place.
+  if (!snapshot) {
+    const time = new Date(steps.at(-1).at).toLocaleString();
+    info.push(paused ? "Updates paused · " + time : misses > 3 ? "Cannot read journal.js" : "Updated " + time);
+  }
+  const message = info.filter(Boolean).join(" · ");
+  if ($("state").textContent !== message) $("state").textContent = message;
+}
+function tick() {
+  clearTimeout(timer);
+  if (paused || busy || document.hidden) return;
+  busy = true; batch = [];
+  const s = el("script", {src: "journal.js?t=" + Date.now()}), began = performance.now();
+  s.onload = s.onerror = () => {                  // a half-written file runs no lines at all, so nothing false is shown
+    const all = batch; batch = []; busy = false; s.remove();
+    // Ease off for larger studies, but don't let a single slow read stall the live page.
+    timer = setTimeout(tick, Math.min(4000, Math.max(1000, 20 * (performance.now() - began))));
+    if (!all.length) misses++; else { misses = 0; if (!paused) take(all); }
+    status();
+  };
+  document.head.append(s);
+}
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("pause").ariaLabel = $("pause").textContent + " automatic updates"; status(); tick(); };
+$("jump").onclick = () => { const t = $("cells").children[$("cells").children.length - unread]; unread = 0; t.focus({preventScroll: true}); t.scrollIntoView(); status(); };
+addEventListener("scroll", jumpStatus, {passive: true});
+addEventListener("resize", jumpStatus);
+const snapshot = $("snapshot");
+$("fallback").remove();
+$("viewer").hidden = false;
+if (snapshot) {
+  $("pause").hidden = true;
+  take(JSON.parse(snapshot.textContent));
+} else {
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+  tick();
+}
+</script>
+</body>
+</html>

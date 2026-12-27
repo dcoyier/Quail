@@ -27,8 +27,8 @@ print(sample)
 on source fields, here `first`. Use `.matches(r"...")` for regex or `.hits("park*")` for mentions.
 
 Reads prefer unseen rows, then shuffle or rank by `top=d.year` (highest first).
-Use `full=True` for long texts. For transcripts, `d.read(sample.ids, around=1)`
-adds adjacent rows in file order.
+Use `full=True` for long texts. For transcripts, `d.read(sample.ids, around=1, full=True)`
+adds adjacent rows in file order. The returned IDs include those rows.
 
 ## Separate matches from judgments
 
@@ -64,7 +64,8 @@ open the identical CSV with `resume="report.html"` once.
 
 - `d.topic = {"cars": d.parking, "food": d.text.has("lunch")}` takes the first match.
 - `d.count(by=[d.year.step(10), "topic"])` groups by decade and topic.
-- `d[recent][d.parking].terms()` contrasts words with other recent rows.
+- `d[recent][d.parking].terms()` contrasts word presence with other recent rows.
+  Use it to find passages. Long replies give words more chances to appear.
 - `d.describe(d.text.words(), by="site")` gives means, medians and ranges.
 - `d.agree("access", "second")` compares paired ratings, omitting missing inputs.
 - `d.values("id", "year")` records an export. Further Python work stays outside the journal.
