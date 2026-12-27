@@ -286,6 +286,75 @@ def test_follow_up_on_a_step(source: Path) -> None:
     assert "5 steps reproduced" in verify(source)
 
 
+def test_finding_evidence(source: Path) -> None:
+    d = quail.open(source)
+    d.read(["a", "b"], "year")
+    d.read(["c"])
+    d.label("topic_a", {"a": ("warming", "climate change"), "b": "unclear"})
+    d.finding(
+        "One row in 2024 mentions climate change. Another describes research. [#2] [#3] [#4]",
+        quotes={"a": "climate change", "c": "Bioclimate research"},
+    )
+    s = list(Journal(d._journal.folder).new())[-1]
+    assert s["result"] == {"loose": [], "sources": {"a": [2, 4], "c": [3]}}
+    assert [p["text"][1] for p in s["page"]["passages"]] == [
+        "climate change",
+        "Bioclimate research",
+    ]
+    for quotes in ({"a": "Climate policy"}, {"b": "invented"}, {"c": "Bioclimate"}):
+        with pytest.raises(quail.QuailError, match="No cited"):
+            d.finding("Wrong row, wording or step [#2]", quotes=quotes)
+    d.finding("Nobody said “increase” in 2009 [#2]")
+    assert d._results[6]["loose"] == ["2009"]
+    verify(source)
+
+
+def test_finding_matches_only_the_excerpt_the_agent_saw(source: Path) -> None:
+    quote = "But that changed. " + "context " * 100 + "End"
+    source.write_text("id,text\na,Yes. " + "x" * 800 + " Yes. " + quote + "\n", encoding="utf-8")
+    d = quail.open(source)
+    d.read(["a"])
+    with pytest.raises(quail.QuailError, match="full=True"):
+        d.finding("Outside the preview [#2]", quotes={"a": quote})
+    with pytest.raises(quail.QuailError, match="more context"):
+        d.finding("Ambiguous [#2]", quotes={"a": "Yes"})
+    d.read(["a"], full=True)
+    d.finding("A reversal [#2] [#3]", quotes={"a": quote})
+    s = list(Journal(d._journal.folder).new())[-1]
+    assert s["result"]["sources"] == {"a": [3]}
+    assert s["page"]["passages"][0]["text"][1] == quote
+    verify(source)
+
+
+def test_report_includes_only_requested_context(source: Path) -> None:
+    source.write_text("text,team,email\nLate bus,A,private@example.org\n")
+    d = quail.open(source)
+    d.late = d.text.has("late")
+    d[d.late].count()
+    d.read([1], "team")
+    d.label("service", {1: ("late", "Late")})
+    d.finding("Someone reported a late bus [#4]", quotes={1: "Late bus"})
+    assert "private@example.org" not in d.report().read_text()
+    assert "private@example.org" not in d._journal.path.read_text()
+    d.read([1], "email")
+    assert "private@example.org" in d.report().read_text()
+
+
+def test_replay_rechecks_all_quotes_and_citations(source: Path) -> None:
+    source.write_text("text\n" + "late bus\n" * 61)
+    d = quail.open(source)
+    d.read([1])
+    d.label("issue", {i: ("delay", "late") for i in range(1, 62)})
+    d.finding("About route #42 [#2]")
+    assert d.step(4).step["spec"]["cites"] == [2]
+    log = d._journal.path
+    original = log.read_text()
+    log.write_text(original.replace('"61":["delay","late"]', '"61":["delay","early"]'))
+    assert "exact quote" in verify(source, False)
+    log.write_text(original.replace('"cites":[2]', '"cites":[3]'))
+    assert "differs" in verify(source, False)
+
+
 def test_title(source: Path) -> None:
     d = quail.open(source, title="Who's worried?")
     quail.open(source, title="Another")

@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 from quail.expr import HABITS, OPS, Expression, QuailError, columns, english, is_condition, join
 from quail.journal import Journal, Step
-from quail.steps import _quote, brief, history, perform, present, profile
+from quail.steps import brief, history, perform, present, profile
 
 Expr = list[Any]
 NOTHING = {"", "NA", "N/A", "n/a", "NaN", "nan", "null", "None"}  # blanks, in a column of numbers
@@ -507,23 +507,23 @@ class Table(View):
             value, quote = pair
             if not isinstance(value, str | int | float | None):
                 raise QuailError(hint)
-            row = self._row(key)
-            if quote is not None:
-                text = str(self._columns[self._text].values[row] or "")
-                if not quote.strip() or not _quote(quote).search(text):
-                    shown = " ".join(text.split())[:160]
-                    raise QuailError(f"Use an exact quote for {key!r} from {shown!r}")
-            plain[self._ids[row]] = [value, quote]
+            plain[self._ids[self._row(key)]] = [value, quote]
+        if len(plain) != len(labels):
+            raise QuailError("Use one label per row id")
         given = {str(k): str(v) for k, v in dict(means or {}).items()}
         print(self._take("label", {"name": name, "labels": plain, "means": given}))
 
-    def finding(self, text: str) -> None:
-        """Record a conclusion that cites steps, as in "Up from 2% to 6% [#4]"."""
-        cites = sorted({int(n) for n in re.findall(r"#(\d+)", text)})
-        self._sync()
-        if not cites or cites[0] < 1 or cites[-1] > self._journal.last:
-            raise QuailError("A finding cites the steps it rests on, as in [#4]")
-        print(self._take("finding", {"text": text, "cites": cites}))
+    def finding(self, text: str, *, quotes: dict[Any, str] | None = None) -> None:
+        """Attach {id: exact words} from a cited read or label, as in [#4]."""
+        if quotes is not None and (
+            not isinstance(quotes, dict)
+            or not all(isinstance(q, str) and q.strip() for q in quotes.values())
+        ):
+            raise QuailError('Use quotes={"id": "exact words from a cited read or label"}')
+        words = {self._ids[self._row(k)]: q for k, q in (quotes or {}).items()}
+        if quotes and len(quotes) != len(words):
+            raise QuailError("Use one quote per row id")
+        print(self._take("finding", {"text": text, "quotes": words}))
 
     def __repr__(self) -> str:
         return profile(self)

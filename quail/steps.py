@@ -228,7 +228,14 @@ def _label(t: Table, spec: Spec) -> dict[str, Any]:
     old = t._columns.get(spec["name"])
     if old and old.origin != "supplied":
         raise QuailError(f"{spec['name']!r} is already taken")
-    rows = {t._row(k): v for k, (v, _) in spec["labels"].items()}
+    rows = {}
+    for k, (value, quote) in spec["labels"].items():
+        row = t._row(k)
+        rows[row] = value
+        if quote is not None:
+            text = t._columns[t._text].values[row]
+            if text is None or not quote.strip() or not _quote(quote).search(str(text)):
+                raise QuailError(f"Use an exact quote for {k!r}. Check d.read([{k!r}], full=True)")
     changed = sum(1 for i, v in rows.items() if old and old.values[i] not in (None, v))
     total = sum(
         1 for i, v in enumerate(old.values if old else []) if v is not None and i not in rows
@@ -250,8 +257,25 @@ def _label(t: Table, spec: Spec) -> dict[str, Any]:
 NUMBER = re.compile(r"(?<![\w.])[−+-]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)%?")
 
 
+def _read_text(t: Table, read: Spec, p: Spec) -> str:
+    """Only source words in this read, excluding any truncation marks."""
+    source = name(t._columns[t._text].values[t._row(p["id"])])
+    preview = "".join(p["text"])
+    if read["full"] or t._text in read["show"] or preview == source:
+        return source
+    preview = re.sub(r" … \[[\d,]+ more characters\]$", "", preview)
+    return preview if source.startswith(preview) else preview.removeprefix("… ")
+
+
 def _finding(t: Table, spec: Spec) -> dict[str, Any]:
-    """Check numeric support, keeping counts separate from percentages."""
+    """Look up figures and attributed excerpts in the cited steps."""
+    token = r"#(\d+)" if t._legacy else r"\[#(\d+)\]"
+    cites = sorted({int(n) for n in re.findall(token, spec["text"])})
+    if not cites or cites[0] < 1 or cites[-1] not in t._results:
+        raise QuailError("A finding cites the steps it rests on, as in [#4]")
+    spec["cites"] = cites
+    excerpts = {k: _quote(q) for k, q in spec.get("quotes", {}).items()}
+    sources: dict[str, list[int]] = {k: [] for k in excerpts}
     known: list[float] = []
     rates: list[float] = []
 
@@ -267,14 +291,22 @@ def _finding(t: Table, spec: Spec) -> dict[str, Any]:
         elif type(value) in (int, float):
             known.append(value)
 
-    for n in spec["cites"]:
-        if n not in t._results:
-            raise QuailError(f"No step #{n}")
+    for n in cites:
         step = t._journal.step(n)
         page, r = step["page"], step["result"]
         every([step["spec"].get(k) for k in ("scope", "where", "rule")])
         every([page.get(k) for k in ("scope", "where", "found")])
         every([g[0] for g in r.get("groups", [])])
+        if step["do"] == "read" and not t._legacy:
+            for p in page["passages"]:
+                every(p["show"])
+                k = p["id"]
+                if k in excerpts and excerpts[k].search(_read_text(t, step["spec"], p)):
+                    sources[k].append(n)
+        if step["do"] == "label" and excerpts:
+            for k, (_, quote) in step["spec"]["labels"].items():
+                if k in excerpts and quote and excerpts[k].search(quote):
+                    sources[k].append(n)
         known.extend(v for v in r.values() if type(v) in (int, float))
         if "of" in r:
             rate(r["n"], r["of"])
@@ -290,14 +322,24 @@ def _finding(t: Table, spec: Spec) -> dict[str, Any]:
             rate(a, r["n"])
             rate(b, r["rest"])
         known.extend(c for _, _, c in r.get("cells", []))
+    for k, excerpt in excerpts.items():
+        text = t._columns[t._text].values[t._row(k)]
+        match = excerpt.search(str(text))
+        if not sources[k] or text is None or not match:
+            raise QuailError(
+                f"No cited read or label contains those words for {k!r}. "
+                f"Cite d.read([{k!r}], full=True) and use exact words"
+            )
+        if excerpt.search(str(text), match.start() + 1):
+            raise QuailError(f"Those words occur twice or more in {k!r}. Quote more context")
     loose = []
-    for found in NUMBER.findall(re.sub(r"#\d+", " ", spec["text"])):
+    for found in NUMBER.findall(re.sub(token, " ", spec["text"])):
         plain = found.rstrip("%").replace(",", "").replace("−", "-")
         places = len(plain.partition(".")[2])
         pool = rates if found.endswith("%") else known
         if not any(abs(k - float(plain)) <= 0.5 * 10**-places + 1e-9 for k in pool):
             loose.append(found)
-    return {"loose": loose}
+    return {"loose": loose, **({"sources": sources} if sources else {})}
 
 
 PERFORM: dict[str, Callable[[Table, Spec], Spec]] = {
@@ -336,14 +378,19 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
         page["found"] = forms(t, where, kept)
     marks = [*patterns(t, where), *patterns(t, scope)]
     if do == "read":
+        size = None if spec["full"] and not t._legacy else 400
         page["passages"] = [
-            passage(t, i, marks, 400) | {"show": [t._columns[c].values[i] for c in spec["show"]]}
+            passage(t, i, marks, size) | {"show": [t._columns[c].values[i] for c in spec["show"]]}
             for i in spec["rows"]
         ]
     elif do == "label":
         page["passages"] = [
             passage(t, t._row(k), [_quote(q)] if q else []) | {"label": v, "quote": bool(q)}
             for k, (v, q) in list(spec["labels"].items())[:60]
+        ]
+    elif do == "finding" and spec.get("quotes"):
+        page["passages"] = [
+            passage(t, t._row(k), [_quote(q)], margin=96) for k, q in spec["quotes"].items()
         ]
     elif where and do in ("count", "rule", "describe"):
         kept.sort(key=t._order.__getitem__)
@@ -465,14 +512,26 @@ def near(
     ]
 
 
-def passage(t: Table, row: int, marks: list[re.Pattern[str]], size: int = 600) -> dict[str, Any]:
+def passage(
+    t: Table,
+    row: int,
+    marks: list[re.Pattern[str]],
+    size: int | None = 600,
+    *,
+    margin: int | None = None,
+) -> dict[str, Any]:
     """Text split so that every second piece is a match."""
     value = t._columns[t._text].values[row]
     text = name(value)
     spans = ((a, b) for a, b in _spans(text, marks if value is not None else []) if b > a)
     first = next(spans, (0, 0))
-    start = max(0, first[0] - size // 2) if first[0] > size * 0.8 else 0
-    end = min(len(text), start + size)
+    if margin is not None:  # show the entire quotation with a little context
+        start, end = max(0, first[0] - margin), min(len(text), first[1] + margin)
+    elif size is None:
+        start, end = 0, len(text)
+    else:
+        start = max(0, first[0] - size // 2) if first[0] > size * 0.8 else 0
+        end = min(len(text), start + size)
     pieces, at = [], start
     for a, b in chain([first], spans):
         if a >= end:
@@ -483,6 +542,8 @@ def passage(t: Table, row: int, marks: list[re.Pattern[str]], size: int = 600) -
     pieces.append(text[at:end])
     pieces[0] = ("… " if start else "") + pieces[0]
     pieces[-1] += f" … [{len(text) - end:,} more characters]" if end < len(text) else ""
+    if not t._legacy:  # Extra columns belong in the report only if explicitly requested.
+        return {"id": t._ids[row], "text": pieces}
     about = [
         f"{n} {c.values[row]}"
         for n, c in t._columns.items()
@@ -574,7 +635,8 @@ def typed(t: Table, do: str, spec: Spec) -> str:
         case "label":
             return f"d.label({spec['name']!r}, …)"
         case "finding":
-            return f"d.finding({spec['text']!r})"
+            quotes = f", quotes={spec['quotes']!r}" if spec.get("quotes") else ""
+            return f"d.finding({spec['text']!r}{quotes})"
         case _:
             return f"{view}.{do}({by})"
 
