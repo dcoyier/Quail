@@ -59,9 +59,22 @@ def number(text: str) -> int | float | None:
     return None
 
 
-def load(path: Path, text: str | None, legacy: bool) -> tuple[dict[str, Column], str, str]:
+def check_source(path: Path, fingerprint: str, spec: dict[str, Any]) -> None:
+    if spec["hash"] != fingerprint:
+        raise QuailError(
+            f"{path.name} has changed since this study began. Restore it, or "
+            "save the new version under another name to start a new study"
+        )
+
+
+def load(path: Path, text: str | None, first: Step | None) -> tuple[dict[str, Column], str, str]:
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
     raw = path.read_bytes()
+    fingerprint = "sha256:" + hashlib.sha256(raw).hexdigest()
+    legacy = first is not None and first.get("v", 1) == 1
+    if first:
+        check_source(path, fingerprint, first["spec"])
+        text = first["spec"].get("text")
     try:
         lines = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
@@ -113,7 +126,7 @@ def load(path: Path, text: str | None, legacy: bool) -> tuple[dict[str, Column],
             for k, col in result.items()
         }
         text = max(size, key=size.__getitem__)
-    return result, "sha256:" + hashlib.sha256(raw).hexdigest(), text
+    return result, fingerprint, text
 
 
 class View:
@@ -274,7 +287,7 @@ class Table(View):
         source = Path(path).expanduser().resolve()
         folder = source.with_suffix(".quail")
         if resume is not None:
-            _restore(source, folder, Path(resume).expanduser())
+            _restore(source, folder, Path(resume).expanduser(), text)
         for step in self._begin(source, Journal(folder), text):
             self._apply(step)
         if not self._journal.last:
@@ -282,8 +295,6 @@ class Table(View):
             if self._text != "text":
                 spec["text"] = self._text
             self._take("open", {**spec, "title": title} if title else spec)
-        if text is not None and text != self._text:
-            raise QuailError(f"This study quotes {self._text!r}. Use a new file to change it")
 
     def _begin(self, source: Path, journal: Journal, text: str | None = None) -> Iterator[Step]:
         """Use the original text column and CSV conventions when reopening or replaying."""
@@ -292,10 +303,9 @@ class Table(View):
         self._path, self._journal = source, journal
         steps = journal.new()
         first = next(steps, None)
-        if first:
-            text = first["spec"].get("text")
-        legacy = first is not None and first.get("v", 1) == 1
-        self._columns, self._hash, self._text = load(source, text, legacy)
+        self._columns, self._hash, self._text = load(source, text, first)
+        if text is not None and text != self._text:
+            raise QuailError(f"This study quotes {self._text!r}. Use a new file to change it")
         super().__init__(self)
         self._size = len(next(iter(self._columns.values())).values)
         self._memo: dict[str, list[Any]] = {}
@@ -456,7 +466,7 @@ class Table(View):
                 name = spec["name"]
                 old = self._columns.get(name)
                 kind = "rule" if do == "rule" else "supplied"
-                if hasattr(type(self), name) or (old and old.origin != kind):
+                if name == "id" or hasattr(type(self), name) or (old and old.origin != kind):
                     raise QuailError(f"{name!r} is already taken. Choose another name")
                 if do == "rule":
                     spec["rule"] = self._definition(name, spec["rule"])
@@ -480,11 +490,7 @@ class Table(View):
                     raise QuailError(
                         "Another writer chose a different text column. Reopen the study"
                     )
-                if spec["hash"] != self._hash:
-                    raise QuailError(
-                        f"{self._path.name} has changed since this study began. Restore it, or "
-                        "save the new version under another name to start a new study"
-                    )
+                check_source(self._path, self._hash, spec)  # concurrent first open
             case "rule":
                 self._columns[spec["name"]] = Column("rule", spec["rule"], self)
                 self._memo.clear()
@@ -585,24 +591,26 @@ class Table(View):
         return profile(self)
 
 
-def _restore(source: Path, folder: Path, report: Path) -> None:
+def _restore(source: Path, folder: Path, report: Path, text: str | None) -> None:
     if folder.exists():
         raise QuailError(f"{folder.name} already exists. Open without resume= to continue")
     with TemporaryDirectory(dir=source.parent) as tmp:
         restored = Journal(Path(tmp) / "study")
         restored.from_report(report)
-        for _, error in replay(source, restored):
+        for _, error in replay(source, restored, text):
             if error:
                 raise QuailError(error)
         restored.folder.rename(folder)
 
 
-def replay(source: Path, journal: Journal | None = None) -> Iterator[tuple[Step, str | None]]:
+def replay(
+    source: Path, journal: Journal | None = None, text: str | None = None
+) -> Iterator[tuple[Step, str | None]]:
     """Replay instructions against the original CSV, including the evidence shown."""
     table = Table.__new__(Table)
     journal = journal or Journal(source.with_suffix(".quail"))
     keys = ("result", "spec", "page")
-    for step in table._begin(source, journal):
+    for step in table._begin(source, journal, text):
         table._agent = step["by"]
         table._legacy = step.get("v", 1) == 1
         do, spec, n = step["do"], step["spec"].copy(), step["n"]

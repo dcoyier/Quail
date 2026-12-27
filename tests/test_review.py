@@ -28,6 +28,8 @@ def test_exported_ids_return_to_the_same_rows(tmp_path: Path) -> None:
 
 def test_generated_ids_return_to_the_same_rows(tmp_path: Path) -> None:
     d = study(tmp_path, "text,year\na,2017\nb,2018\n")
+    with pytest.raises(quail.QuailError, match="id"):
+        d.label("id", {1: "other"})
     d.label("when", dict(d.values("id", "year")))
     assert d.read([1, 2]).ids == d.values("id") == ["1", "2"]
     assert d.values("text", "when") == [("a", 2017), ("b", 2018)]

@@ -532,7 +532,13 @@ def test_resume_selected_text(source: Path) -> None:
     d.read(["a"])
     d.finding("A delay [#2]", quotes={"a": "Bus late"})
     other = source.with_name("new.csv")
+    other.write_bytes(source.read_bytes().replace(b"comment", b"notes"))
+    with pytest.raises(quail.QuailError, match="changed"):
+        quail.open(other, resume=d.report())
     other.write_bytes(source.read_bytes())
+    with pytest.raises(quail.QuailError, match="quotes"):
+        quail.open(other, text="email", resume=d.report())
+    assert not other.with_suffix(".quail").exists()
     resumed = quail.open(other, resume=d.report())
     assert "Bus late" in str(resumed.read(["a"]))
     assert "private@example.org" not in resumed.report().read_text()
