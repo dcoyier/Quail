@@ -65,9 +65,9 @@ def test_a_rule_keeps_its_kind_while_others_rely_on_it(tmp_path: Path) -> None:
 def test_years_in_a_finding_are_looked_up_too(tmp_path: Path) -> None:
     d = study(tmp_path, "id,text,year\n1,tree,1994\n2,rock,2001\n")
     r = d[d.text.has("tree")].count(by="year")
-    n = r.step["n"]
-    d.finding(f"Trees appeared once, in 1994 and 1971 [#{n}]")
-    assert d.step(n + 1).step["result"]["loose"] == ["1971"]
+    d.read(1)
+    d.finding(f"Trees appeared once, in 1994 and 1971 {r.cite}")
+    assert d.step(4).step["result"]["loose"] == ["1971"]
 
 
 def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None:
@@ -116,7 +116,7 @@ def test_removed_example_keeps_the_old_match_in_view(tmp_path: Path) -> None:
     d.delay = d.text.has("late")
     d.delay = d.text.has("delayed")
     change = d.step(3)
-    assert "examples: in 2, out 1" in str(change)
+    assert "examples: in '2', out '1'" in str(change)
     assert [p["text"][1] for p in change.step["page"]["passages"]] == ["delayed", "late"]
     with pytest.raises(quail.QuailError, match="read"):
         _ = change.ids

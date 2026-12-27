@@ -812,7 +812,7 @@ def brief(t: Table, step: Step, first: bool | None) -> str:
         else:
             code = page["code"] + "\n"
             if "was" in step["result"] and page.get("passages"):
-                examples = [f"{p['moved']} {p['id']}" for p in page["passages"]]
+                examples = [f"{p['moved']} {p['id']!r}" for p in page["passages"]]
                 lines.append("examples: " + ", ".join(examples))
     return f"{code}#{step['n']} " + "\n".join(lines)
 

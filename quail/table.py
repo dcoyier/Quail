@@ -253,8 +253,17 @@ class Result:
         return brief(self._table, self.step, self._first)
 
     @property
+    def cite(self) -> str:
+        """A reference for finding(), fixed even when later work changes the rule."""
+        return f"[#{self.step['n']}]"
+
+    @property
     def n(self) -> int:
-        return int(self.step["result"]["n"])
+        """Rows counted by the step. A read can show just a sample of these."""
+        result = self.step["result"]
+        if self.step["do"] == "finding":
+            raise QuailError("A finding has no row count. Use the step it cites")
+        return int(result["rows" if self.step["do"] == "open" else "n"])
 
     def items(self) -> Iterator[tuple[Any, Count | Summary]]:
         """(group, numbers): the count and its total, or n, mean, median, min and max."""
