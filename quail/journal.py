@@ -26,6 +26,7 @@ except ImportError:  # Windows: appends still work, but only one writer at a tim
 
 Step = dict[str, Any]
 PAGE = files("quail").joinpath("watch.html")
+SNAPSHOT = '<script type="application/json" id="snapshot">'
 
 
 def encoded(value: object) -> str:
@@ -129,6 +130,19 @@ class Journal:
         self.offset += len(line)
         return step
 
+    def from_report(self, report: Path) -> None:
+        """Recover inert JSON in a new, temporary journal. Never run the supplied HTML."""
+        try:
+            text = report.read_text(encoding="utf-8")
+            steps = json.loads(text.partition(SNAPSHOT)[2].partition("</script>")[0])
+            if not isinstance(steps, list):
+                raise ValueError
+        except (OSError, ValueError) as exc:
+            raise QuailError(f"No Quail study in {report.name}") from exc
+        with self.writing() as stream:
+            for step in steps:
+                stream.write(f"quail({encoded(step)});\n".encode())
+
     def report(self, steps: list[Step]) -> Path:
         """Use the live template with an embedded snapshot and a plain-text fallback."""
         study = steps[0]["spec"]
@@ -136,10 +150,7 @@ class Journal:
         summary = "".join(
             f"<li>{escape(s['spec']['text'])}</li>" for s in steps if s["do"] == "finding"
         )
-        snapshot = (
-            f"<h1>{title}</h1><ol>{summary}</ol>"
-            f'<script type="application/json" id="snapshot">{encoded(steps)}</script>'
-        )
+        snapshot = f"<h1>{title}</h1><ol>{summary}</ol>{SNAPSHOT}{encoded(steps)}</script>"
         page = self.folder / "report.html"
         template = PAGE.read_text(encoding="utf-8")
         with TemporaryDirectory(dir=self.folder) as folder:

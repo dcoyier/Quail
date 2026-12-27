@@ -571,7 +571,8 @@ def headline(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> str:
     split = f" by {by}" if by else ""
     match do:
         case "open":
-            return f"Open {spec['file']}"
+            chosen = f", quoting {spec['text']}" if spec.get("text") else ""
+            return f"Open {spec['file']}{chosen}"
         case "count":
             return "Count rows" + split
         case "describe":
@@ -607,7 +608,8 @@ def typed(t: Table, do: str, spec: Spec) -> str:
     match do:
         case "open":
             title = f", title={spec['title']!r}" if spec.get("title") else ""
-            return f"d = quail.open({spec['file']!r}{title})"
+            text = f", text={spec['text']!r}" if spec.get("text") else ""
+            return f"d = quail.open({spec['file']!r}{title}{text})"
         case "rule":
             return f"{code(['col', spec['name']])} = {code(spec['rule'])}"
         case "describe":

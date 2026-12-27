@@ -437,3 +437,89 @@ def test_broken_first_step_cannot_resume(source: Path) -> None:
         with pytest.raises(quail.QuailError):
             quail.open(source)
         verify(source, False)
+
+
+def test_choose_response_column_before_quoting(source: Path) -> None:
+    source.write_text("id,comment,email\na,Bus late,private@example.org\n")
+    with pytest.raises(quail.QuailError, match="text="):
+        quail.open(source)
+    assert not source.with_suffix(".quail").exists()
+    d = quail.open(source, text="comment")
+    assert d[d.comment.has("late")].count().n == 1
+    assert "Bus late" in str(d.read(["a"]))
+    d.label("issue", {"a": ("delay", "Bus late")})
+    assert "private@example.org" not in d.report().read_text()
+    with pytest.raises(quail.QuailError, match="quotes"):
+        quail.open(source, text="email")
+    assert "Bus late" in str(quail.open(source).read(["a"]))
+    verify(source)
+
+
+def test_unambiguous_response_excludes_id(source: Path) -> None:
+    source.write_text("id,response\nvery-long-id,Hi\n")
+    d = quail.open(source)
+    assert "very-long-id | Hi" in str(d.read(1))
+    verify(source)
+
+
+def test_numeric_looking_responses_are_verbatim(source: Path) -> None:
+    source.write_text("id,answer,year\nNA,1.00,2001\n2,NA,NA\n3,0,2002\n")
+    with pytest.raises(quail.QuailError, match="text="):
+        quail.open(source)
+    d = quail.open(source, text="answer")
+    assert d.values("id", "answer", "year") == [
+        ("NA", "1.00", 2001),
+        ("2", "NA", None),
+        ("3", "0", 2002),
+    ]
+    d.read(["NA", 2])
+    d.finding("Two verbatim answers [#3]", quotes={"NA": "1.00", 2: "NA"})
+    verify(source)
+    source = source.with_name("ratings.csv")
+    source.write_text("text\n1.00\n1.50\n")
+    d = quail.open(source)
+    assert d[d.text == "1.00"].count().n == 1
+    with pytest.raises(quail.QuailError, match="quoted"):
+        d[d.text == 1]
+
+
+def test_resume_from_report_uses_a_fresh_study_and_verifies(source: Path) -> None:
+    d = quail.open(source)
+    d.green = d.text.has("climate")
+    d.read(["b"])
+    d.label("tone", {"b": ("technical", "Climate policy")})
+    d.finding("A policy reference [#3]", quotes={"b": "Climate policy"})
+    report = d.report()
+    other = source.with_name("uploaded.csv")
+    other.write_bytes(source.read_bytes())
+    resumed = quail.open(other, resume=report)
+    assert resumed._journal.path.read_bytes() == d._journal.path.read_bytes()
+    assert resumed.step(5).step == d.step(5).step
+    assert resumed[resumed.green].count().n == 3
+    assert "6 steps reproduced" in verify(other)
+    with pytest.raises(quail.QuailError, match="already exists"):
+        quail.open(other, resume=report)
+    broken = source.with_name("broken.csv")
+    broken.write_bytes(other.read_bytes().replace(b"Climate", b"Trees"))
+    with pytest.raises(quail.QuailError, match="changed"):
+        quail.open(broken, resume=report)
+    broken.write_bytes(other.read_bytes())
+    report.write_text(report.read_text().replace("Save the rule", "Invented"))
+    with pytest.raises(quail.QuailError, match="differs"):
+        quail.open(broken, resume=report)
+    with pytest.raises(quail.QuailError, match="No Quail study"):
+        quail.open(broken, resume=source)
+    assert not broken.with_suffix(".quail").exists()
+
+
+def test_resume_selected_text(source: Path) -> None:
+    source.write_text("id,comment,email\na,Bus late,private@example.org\n")
+    d = quail.open(source, text="comment")
+    d.read(["a"])
+    d.finding("A delay [#2]", quotes={"a": "Bus late"})
+    other = source.with_name("new.csv")
+    other.write_bytes(source.read_bytes())
+    resumed = quail.open(other, resume=d.report())
+    assert "Bus late" in str(resumed.read(["a"]))
+    assert "private@example.org" not in resumed.report().read_text()
+    assert "4 steps reproduced" in verify(other)

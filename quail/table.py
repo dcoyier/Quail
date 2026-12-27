@@ -18,6 +18,7 @@ from functools import cached_property
 from graphlib import CycleError, TopologicalSorter
 from itertools import repeat
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, NamedTuple
 
 from quail.expr import HABITS, OPS, Expression, QuailError, columns, english, is_condition, join
@@ -58,7 +59,7 @@ def number(text: str) -> int | float | None:
     return None
 
 
-def load(path: Path) -> tuple[dict[str, Column], str]:
+def load(path: Path, text: str | None, legacy: bool) -> tuple[dict[str, Column], str, str]:
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
     raw = path.read_bytes()
     try:
@@ -74,15 +75,33 @@ def load(path: Path) -> tuple[dict[str, Column], str]:
     for i, row in enumerate(rows, 2):
         if len(row) != len(header):
             raise QuailError(f"{path.name}: record {i} has {len(row)} cells, not {len(header)}")
+    if text is None:
+        choices = [k for k in header if k != "id"]
+        text = choices[0] if not legacy and len(choices) == 1 else "text"
+    if not legacy and text not in header:
+        raise QuailError(
+            f"Choose the field to quote with quail.open({path.name!r}, text='...'). "
+            f"Columns: {', '.join(header)}"
+        )
     result = {}
     for name, cells in zip(header, zip(*rows, strict=True), strict=True):
+        if not legacy and name == text:  # Keep “1.00” and “NA” exactly as written.
+            result[name] = Column("file", [c or None for c in cells])
+            continue
         numbers = [number(c) if c else None for c in cells]
+        missing = {""} if name == "id" and not legacy else NOTHING
         numeric = all(
-            c in NOTHING or (n is not None and (name != "id" or str(n) == c))
+            c in missing or (n is not None and (name != "id" or str(n) == c))
             for c, n in zip(cells, numbers, strict=True)
         )
         result[name] = Column("file", numbers if numeric else [c or None for c in cells])
-    return result, "sha256:" + hashlib.sha256(raw).hexdigest()
+    if legacy and "text" not in result:  # Reproduce the old longest-column guess.
+        size = {
+            k: sum(len(v) for v in col.values[:500] if isinstance(v, str))
+            for k, col in result.items()
+        }
+        text = max(size, key=size.__getitem__)
+    return result, "sha256:" + hashlib.sha256(raw).hexdigest(), text
 
 
 class View:
@@ -230,20 +249,39 @@ class Table(View):
     _repeated = 0
     _legacy = False  # only when reproducing a step from the first viewer
 
-    def __init__(self, path: str | Path, title: str | None = None) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        title: str | None = None,
+        *,
+        text: str | None = None,
+        resume: str | Path | None = None,
+    ) -> None:
         source = Path(path).expanduser().resolve()
-        self._begin(source, Journal(source.with_suffix(".quail")))
-        self._sync()
+        folder = source.with_suffix(".quail")
+        if resume is not None:
+            _restore(source, folder, Path(resume).expanduser())
+        for step in self._begin(source, Journal(folder), text):
+            self._apply(step)
         if not self._journal.last:
             spec = {"file": source.name, "hash": self._hash}
+            if self._text != "text":
+                spec["text"] = self._text
             self._take("open", {**spec, "title": title} if title else spec)
+        if text is not None and text != self._text:
+            raise QuailError(f"This study quotes {self._text!r}. Use a new file to change it")
 
-    def _begin(self, source: Path, journal: Journal) -> None:
-        """The file as it is, before any step has been applied."""
+    def _begin(self, source: Path, journal: Journal, text: str | None = None) -> Iterator[Step]:
+        """Use the original text column and CSV conventions when reopening or replaying."""
         if not source.is_file():
             raise QuailError(f"No such file: {source}")
         self._path, self._journal = source, journal
-        self._columns, self._hash = load(source)
+        steps = journal.new()
+        first = next(steps, None)
+        if first:
+            text = first["spec"].get("text")
+        legacy = first is not None and first.get("v", 1) == 1
+        self._columns, self._hash, self._text = load(source, text, legacy)
         super().__init__(self)
         self._size = len(next(iter(self._columns.values())).values)
         self._memo: dict[str, list[Any]] = {}
@@ -253,6 +291,9 @@ class Table(View):
         self._told: set[str] = set()
         self._results: dict[int, dict[str, Any]] = {}
         self._ids = self._make_ids()
+        if first:
+            yield first
+            yield from steps
 
     # Rows and columns
 
@@ -279,18 +320,6 @@ class Table(View):
     @cached_property
     def _places(self) -> dict[str, int]:
         return {name: i for i, name in enumerate(self._ids)}
-
-    @cached_property
-    def _text(self) -> str:
-        """The main text column: the one called text, or else the one with the longest values."""
-        if "text" in self._columns and self._columns["text"].origin == "file":
-            return "text"
-        size = {
-            name: sum(len(v) for v in column.values[:500] if isinstance(v, str))
-            for name, column in self._columns.items()
-            if column.origin == "file"
-        }
-        return max(size, key=size.__getitem__)
 
     def _row(self, name: Any) -> int:
         try:
@@ -330,8 +359,10 @@ class Table(View):
         if op in ("eq", "lt", "le", "gt", "ge", "isin", "step") and e[1][0] == "col":
             kinds = {type(v) for v in self._columns[e[1][1]].values if v is not None}
             if kinds == {str} and any(isinstance(a, int | float) for a in e[2:]):
-                odd = next(v for v in self._columns[e[1][1]].values if v and number(v) is None)
-                raise QuailError(f"{english(e[1])} holds text, such as {odd!r}, not only numbers")
+                have = self._columns[e[1][1]].values
+                odd = next((v for v in have if v and number(v) is None), None)
+                hint = f", such as {odd!r}" if odd is not None else ". Use a quoted string"
+                raise QuailError(f"{english(e[1])} holds text{hint}")
             arg = next((a for a in e[2:] if isinstance(a, str)), None)
             if arg is not None and kinds and kinds <= {int, float}:
                 n = number(arg)
@@ -432,6 +463,10 @@ class Table(View):
         self._told.add(json.dumps(spec.get("where") or spec.get("rule")))
         match step["do"]:
             case "open":
+                if step.get("v") == 2 and spec.get("text", "text") != self._text:
+                    raise QuailError(
+                        "Another writer chose a different text column. Reopen the study"
+                    )
                 if spec["hash"] != self._hash:
                     raise QuailError(
                         f"{self._path.name} has changed since this study began. Restore it, or "
@@ -531,13 +566,24 @@ class Table(View):
         return profile(self)
 
 
-def replay(source: Path) -> Iterator[tuple[Step, str | None]]:
+def _restore(source: Path, folder: Path, report: Path) -> None:
+    if folder.exists():
+        raise QuailError(f"{folder.name} already exists. Open without resume= to continue")
+    with TemporaryDirectory(dir=source.parent) as tmp:
+        restored = Journal(Path(tmp) / "study")
+        restored.from_report(report)
+        for _, error in replay(source, restored):
+            if error:
+                raise QuailError(error)
+        restored.folder.rename(folder)
+
+
+def replay(source: Path, journal: Journal | None = None) -> Iterator[tuple[Step, str | None]]:
     """Replay instructions against the original CSV, including the evidence shown."""
     table = Table.__new__(Table)
-    journal = Journal(source.with_suffix(".quail"))
-    table._begin(source, journal)
+    journal = journal or Journal(source.with_suffix(".quail"))
     keys = ("result", "spec", "page")
-    for step in journal.new():
+    for step in table._begin(source, journal):
         table._agent = step["by"]
         table._legacy = step.get("v", 1) == 1
         do, spec, n = step["do"], step["spec"].copy(), step["n"]
