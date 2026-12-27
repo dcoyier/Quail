@@ -80,6 +80,7 @@ def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None
     assert known.n == 1 and "without" not in str(known)
     d.label("second", {1: "positive"})
     assert "1 with neither value" in str(d.agree("tone", "second"))
+    assert d.agree(d.liked, d.second == "positive").n == 1
 
 
 def test_small_nonzero_values_and_exact_endpoints(tmp_path: Path) -> None:

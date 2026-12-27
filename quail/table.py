@@ -213,7 +213,7 @@ class View:
         return self._do("terms", limit=n)
 
     def agree(self, a: Any, b: Any) -> Result:
-        """How far two columns agree on the rows that have both, with Cohen's kappa."""
+        """Compare paired ratings with Cohen's kappa. Blank inputs omit a rating, even in rules."""
         return self._do("agree", a=self._expr(a), b=self._expr(b))
 
     def values(self, *what: Any) -> list[Any]:

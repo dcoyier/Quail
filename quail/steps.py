@@ -76,14 +76,18 @@ def _open(t: Table, spec: Spec) -> dict[str, Any]:
     return {"rows": t._size, "columns": list(t._columns), "repeated_ids": t._repeated}
 
 
-def _inputs(t: Table, e: Expr, *, follow_pick: bool = False) -> Iterator[str]:
-    """Follow saved expressions back to their source fields or assigned categories."""
-    for name in columns(e):
-        rule = t._columns[name].rule
-        if rule and (follow_pick or rule[0] != "pick"):
-            yield from _inputs(t, rule, follow_pick=follow_pick)
+def _inputs(t: Table, e: Expr, *, missing: bool = False) -> Iterator[str]:
+    """Group by the assigned category. For missing inputs, follow its tests except blank()."""
+    if e[0] == "col":
+        name, rule = e[1], t._columns[e[1]].rule
+        if rule and (missing or rule[0] != "pick"):
+            yield from _inputs(t, rule, missing=missing)
         else:
             yield name
+    elif not missing or e[0] != "blank":
+        for part in e[1:]:
+            if isinstance(part, list):
+                yield from _inputs(t, part, missing=missing)
 
 
 def _count(t: Table, spec: Spec) -> dict[str, Any]:
@@ -195,8 +199,17 @@ def _terms(t: Table, spec: Spec) -> dict[str, Any]:
 
 
 def _agree(t: Table, spec: Spec) -> dict[str, Any]:
-    a, b = t._values(spec["a"]), t._values(spec["b"])
-    pairs = [(a[i], b[i]) for i in _rows(t, spec)]
+    rows = _rows(t, spec)
+
+    def ratings(e: Expr) -> Iterator[Any]:
+        # Two absent labels must not become agreement just because both tests return False.
+        values = t._values(e)
+        fields = set() if t._legacy else set(_inputs(t, e, missing=True))
+        inputs = [t._columns[k].values for k in fields]
+        for i in rows:
+            yield None if any(c[i] is None for c in inputs) else values[i]
+
+    pairs = list(zip(ratings(spec["a"]), ratings(spec["b"]), strict=True))
     cells = Counter(p for p in pairs if None not in p)
     n, same = sum(cells.values()), sum(c for (x, y), c in cells.items() if x == y)
     left: Counter[Any] = Counter()
@@ -402,7 +415,7 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
         page["found"] = forms(t, where, kept)
         if not t._legacy:
             # A negated judgement can include rows nobody has coded, even via a saved rule.
-            used = {k for e in (scope, where) if e for k in _inputs(t, e, follow_pick=True)}
+            used = {k for e in (scope, where) if e for k in _inputs(t, e, missing=True)}
             for k in sorted(used):
                 col = t._columns[k]
                 if col.origin == "supplied" and (n := sum(col.values[i] is None for i in kept)):
