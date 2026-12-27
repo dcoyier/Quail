@@ -389,3 +389,35 @@ def test_report_verifies_then_freezes_a_study(source: Path) -> None:
     with pytest.raises(quail.QuailError, match="#2 evidence differs"):
         d.report()
     assert report.read_text(encoding="utf-8") == html
+
+
+def test_concurrent_first_open(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    quail.open(source, title="First")
+    # Simulate an opener that saw an empty folder before taking the writer lock.
+    monkeypatch.setattr(quail.open, "_sync", lambda self: None)
+    late = quail.open(source, title="Second")
+    assert late._journal.last == 1
+    assert late._journal.step(1)["spec"]["title"] == "First"
+
+
+def test_complete_last_line_without_newline(source: Path) -> None:
+    d = quail.open(source)
+    d.label("tone", {"a": "critical"})
+    log = d._journal.path
+    log.write_bytes(log.read_bytes()[:-1])
+    a, b = quail.open(source), quail.open(source)
+    assert a._journal.step(2)["do"] == "label"
+    assert a[a.tone == "critical"].count().n == b[b.tone == "critical"].count().n == 1
+    assert a._journal.step(3)["do"] == b._journal.step(4)["do"] == "count"
+    assert "4 steps reproduced" in verify(source)
+
+
+def test_shortened_log(source: Path) -> None:
+    d = quail.open(source)
+    log = d._journal.path
+    first = log.read_bytes()
+    d.count()
+    log.write_bytes(first)
+    with pytest.raises(quail.QuailError, match="shortened"):
+        d.count()
+    assert log.read_bytes() == first

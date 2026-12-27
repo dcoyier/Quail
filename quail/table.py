@@ -406,6 +406,8 @@ class Table(View):
         with self._journal.writing() as stream:
             for step in self._journal._read(stream):  # whatever landed while we waited for the lock
                 self._apply(step)
+            if do == "open" and self._journal.last:  # another writer started this study
+                return Result(self, self._journal.step(1), False)
             if do in ("rule", "label"):
                 name = spec["name"]
                 old = self._columns.get(name)

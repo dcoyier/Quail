@@ -33,10 +33,11 @@ def encoded(value: object) -> str:
 
 
 def parse(line: bytes, n: int) -> Step:
-    if not line.startswith(b"quail(") or not line.endswith(b");\n"):
+    line = line.rstrip(b"\r\n")
+    if not line.startswith(b"quail(") or not line.endswith(b");"):
         raise QuailError(f"Broken journal at step {n}")
     try:
-        step = json.loads(line[6:-3])
+        step = json.loads(line[6:-2])
     except ValueError as exc:
         raise QuailError(f"Broken journal at step {n}") from exc
     if not isinstance(step, dict) or step.get("n") != n:
@@ -51,6 +52,7 @@ class Journal:
         self.folder = folder
         self.path = folder / "journal.js"
         self.offset = 0  # how far this process has read
+        self._need_lf = False  # a complete record may lack its final line break
         self._starts: list[int] = []  # byte offsets, for reading a single cited step
 
     @property
@@ -71,13 +73,20 @@ class Journal:
                 yield from self._read(stream)
 
     def _read(self, stream: BinaryIO) -> Iterator[Step]:
+        if stream.seek(0, 2) < self.offset:
+            raise QuailError("Journal was shortened. Reopen the study before continuing")
         stream.seek(self.offset)
         for line in stream:
-            if not line.endswith(b"\n"):
+            if self._need_lf and line == b"\n":  # another writer supplied the separator
+                self.offset += 1
+                self._need_lf = False
+                continue
+            if not line.endswith((b"\n", b");")):
                 if stream.writable():  # only under the writer lock can we know this is a crash
                     stream.truncate(self.offset)
                 break
             step = parse(line, self.last + 1)
+            self._need_lf = not line.endswith(b"\n")
             self._starts.append(self.offset)
             self.offset += len(line)
             yield step
@@ -102,6 +111,10 @@ class Journal:
             **step,
         }
         line = f"quail({encoded(step)});\n".encode()
+        if self._need_lf:
+            stream.write(b"\n")
+            self.offset += 1
+            self._need_lf = False
         stream.write(line)
         stream.flush()
         self._starts.append(self.offset)
