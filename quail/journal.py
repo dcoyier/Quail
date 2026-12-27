@@ -25,7 +25,7 @@ except ImportError:  # Windows: appends still work, but only one writer at a tim
     fcntl = None  # type: ignore[assignment]
 
 Step = dict[str, Any]
-PAGE = files("quail").joinpath("watch.html")
+PAGE = files("quail").joinpath("watch.html").read_bytes()
 SNAPSHOT = '<script type="application/json" id="snapshot">'
 
 
@@ -75,10 +75,13 @@ def parse(line: bytes, n: int) -> Step:
 class Journal:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
-        self.path = folder / "journal.js"
         self.offset = 0  # how far this process has read
         self._need_lf = False  # a complete record may lack its final line break
         self._starts: list[int] = []  # byte offsets, for reading a single cited step
+
+    @property
+    def path(self) -> Path:
+        return self.folder / "journal.js"
 
     @property
     def last(self) -> int:
@@ -123,9 +126,8 @@ class Journal:
             if fcntl:
                 fcntl.flock(stream, fcntl.LOCK_EX)
             page = self.folder / "watch.html"
-            template = PAGE.read_bytes()
-            if not page.exists() or page.read_bytes() != template:
-                page.write_bytes(template)
+            if not page.exists() or page.read_bytes() != PAGE:
+                page.write_bytes(PAGE)
             yield stream  # closing the file releases the lock
 
     def append(self, stream: BinaryIO, step: Step) -> Step:
@@ -166,7 +168,7 @@ class Journal:
         summary = "".join(_summary(s) for s in steps if s["do"] == "finding")
         snapshot = f"<h1>{title}</h1><ol>{summary}</ol>{SNAPSHOT}{encoded(steps)}</script>"
         page = self.folder / "report.html"
-        template = PAGE.read_text(encoding="utf-8")
+        template = PAGE.decode("utf-8")
         with TemporaryDirectory(dir=self.folder) as folder:
             temp = Path(folder) / page.name
             temp.write_text(template.replace("<!-- snapshot -->", snapshot), encoding="utf-8")

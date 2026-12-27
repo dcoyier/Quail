@@ -276,7 +276,6 @@ class Result:
 
 class Table(View):
     _repeated = 0
-    _legacy = False  # only when reproducing a step from the first viewer
 
     def __init__(
         self,
@@ -288,10 +287,23 @@ class Table(View):
     ) -> None:
         source = Path(path).expanduser().resolve()
         folder = source.with_suffix(".quail")
-        if resume is not None:
-            _restore(source, folder, Path(resume).expanduser(), text)
-        for step in self._begin(source, Journal(folder), text):
-            self._apply(step)
+        if resume is None:
+            for step in self._begin(source, Journal(folder), text):
+                self._apply(step)
+        else:
+            if folder.exists():
+                raise QuailError(f"{folder.name} already exists. Open without resume= to continue")
+            with TemporaryDirectory(dir=source.parent) as tmp:
+                staged = Journal(Path(tmp) / "study")
+                staged.from_report(Path(resume).expanduser())
+                for _, error in self._replay(source, staged, text):
+                    if error:
+                        raise QuailError(error)
+                staged.folder = staged.folder.rename(folder)
+                self._memo.clear()  # discard scratch columns computed for verification
+        # New steps belong to this caller, even after replaying an older study.
+        self._agent = os.environ.get("QUAIL_AGENT", "agent")
+        self._legacy = False
         if not self._journal.last:
             spec = {"file": source.name, "hash": self._hash}
             if self._text != "text":
@@ -311,7 +323,6 @@ class Table(View):
         super().__init__(self)
         self._size = len(next(iter(self._columns.values())).values)
         self._memo: dict[str, list[Any]] = {}
-        self._agent = os.environ.get("QUAIL_AGENT", "agent")
         self._shown: dict[str, dict[int, bool]] = defaultdict(dict)  # row -> returned in full
         self._means: dict[str, dict[str, str]] = defaultdict(dict)
         self._told: set[str] = set()
@@ -320,6 +331,28 @@ class Table(View):
         if first:
             yield first
             yield from steps
+
+    def _replay(
+        self, source: Path, journal: Journal, text: str | None = None
+    ) -> Iterator[tuple[Step, str | None]]:
+        """Rebuild a usable table while checking the recorded evidence against the CSV."""
+        keys = ("result", "spec", "page")
+        for step in self._begin(source, journal, text):
+            self._agent = step["by"]
+            self._legacy = step.get("v", 1) == 1
+            do, spec, n = step["do"], step["spec"].copy(), step["n"]
+            fresh = perform(self, do, spec)
+            page = present(self, do, spec, fresh)
+            # Compared as text, because Python counts True and 1 as equal.
+            now, then = (json.dumps(x) for x in ([fresh, spec, page], [step[k] for k in keys]))
+            difference = None
+            if now != then:
+                what = "result" if json.dumps(fresh) != json.dumps(step["result"]) else "evidence"
+                difference = f"#{n} {what} differs: {page['say']}"
+            self._apply({**step, "spec": spec, "result": fresh})
+            yield step, difference
+        if not journal.last or journal.offset != journal.path.stat().st_size:
+            raise QuailError("Empty or incomplete journal")
 
     # Rows and columns
 
@@ -593,38 +626,6 @@ class Table(View):
         return profile(self)
 
 
-def _restore(source: Path, folder: Path, report: Path, text: str | None) -> None:
-    if folder.exists():
-        raise QuailError(f"{folder.name} already exists. Open without resume= to continue")
-    with TemporaryDirectory(dir=source.parent) as tmp:
-        restored = Journal(Path(tmp) / "study")
-        restored.from_report(report)
-        for _, error in replay(source, restored, text):
-            if error:
-                raise QuailError(error)
-        restored.folder.rename(folder)
-
-
-def replay(
-    source: Path, journal: Journal | None = None, text: str | None = None
-) -> Iterator[tuple[Step, str | None]]:
-    """Replay instructions against the original CSV, including the evidence shown."""
-    table = Table.__new__(Table)
-    journal = journal or Journal(source.with_suffix(".quail"))
-    keys = ("result", "spec", "page")
-    for step in table._begin(source, journal, text):
-        table._agent = step["by"]
-        table._legacy = step.get("v", 1) == 1
-        do, spec, n = step["do"], step["spec"].copy(), step["n"]
-        fresh = perform(table, do, spec)
-        page = present(table, do, spec, fresh)
-        # Compared as text, because Python counts True and 1 as equal.
-        now, then = (json.dumps(x) for x in ([fresh, spec, page], [step[k] for k in keys]))
-        difference = None
-        if now != then:
-            what = "result" if json.dumps(fresh) != json.dumps(step["result"]) else "evidence"
-            difference = f"#{n} {what} differs: {page['say']}"
-        table._apply({**step, "spec": spec, "result": fresh})
-        yield step, difference
-    if not journal.last or journal.offset != journal.path.stat().st_size:
-        raise QuailError("Empty or incomplete journal")
+def replay(source: Path) -> Iterator[tuple[Step, str | None]]:
+    """Check a saved study independently of any live table."""
+    return Table.__new__(Table)._replay(source, Journal(source.with_suffix(".quail")))
