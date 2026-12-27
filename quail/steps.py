@@ -404,7 +404,7 @@ def present(t: Table, do: str, spec: Spec, result: dict[str, Any]) -> dict[str, 
             for k in sorted(used):
                 col = t._columns[k]
                 if col.origin == "supplied" and (n := sum(col.values[i] is None for i in kept)):
-                    note = f"Includes {rows_word(n)} without a {say(k)} label."
+                    note = f"Includes {rows_word(n)} without a label for {say(k)}."
                     page.setdefault("warnings", []).append(note)
     marks = [*patterns(t, where), *patterns(t, scope)]
     if do == "read":
@@ -727,8 +727,10 @@ def outcome(step: Step) -> Iterator[str]:
             if missing := r["n"] - sum(g[1] for g in r["groups"]):
                 yield f"{missing:,} blank or nonnumeric"
         case "read":
-            again = f", {r['again']} shown before" if r["again"] else ""
-            beside = f" with {spec['around']} either side" if spec["around"] else ""
+            beside = f" with up to {spec['around']} either side" if spec["around"] else ""
+            # Neighbours can make the number previously returned exceed the number requested.
+            shown = f" of {len(r['ids'])}" if beside else ""
+            again = f", {r['again']}{shown} shown before" if r["again"] else ""
             left = "not yet returned in full" if spec["full"] else "left"
             yield f"{r['asked']} of {r['n']:,} rows{beside}{again}, {r['left']:,} {left}"
             if clipped := r.get("clipped"):

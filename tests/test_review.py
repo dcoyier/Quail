@@ -79,7 +79,7 @@ def test_negating_a_label_can_include_rows_nobody_judged(tmp_path: Path) -> None
     assert known.n == 1 and "without" not in str(known)
     for test in (d.tone != "positive", ~d.liked):
         r = d[good][test].count()
-        assert r.n == 2 and "Includes 1 row without a “tone” label" in str(r)
+        assert r.n == 2 and "Includes 1 row without a label for “tone”" in str(r)
         assert r.step["page"]["warnings"][0] in str(d.step(r.step["n"]))
     d.label("second", {1: "positive"})
     assert "1 with neither value" in str(d[good].agree("tone", "second"))
